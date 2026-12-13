@@ -193,15 +193,15 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <script>
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
-const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎oOＯОоΟο',
-  '一壹幺衣依医醫妖腰溢毅Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱ','三叁叄參仨彡散伞傘扇ⅢՅ氵Зз',
-  '四肆驷駟寺泗似私斯','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜',
-  '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏бБ','七柒妻期砌起启欺凄淒沏漆萋戚➆շ',
-  '八捌岜芭巴吧笆罢罷扒霸叭钯','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
+const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎澪oOＯОоΟοଠ',
+  '一壹幺衣依医醫妖腰溢毅Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵Ззჳ',
+  '四肆驷駟寺泗似私斯','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜忢Ƽ',
+  '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏бБᏮ','七柒妻期砌起启欺凄淒沏漆萋戚➆շ',
+  '八捌岜芭巴吧笆罢罷扒霸叭钯ȣȢ৪','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
 // 文字與數字。ˇ、〻 等修飾字母常被插在廣告字之間，當作符號略過。
 const word = /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]/u;
-for (const base of [0x2776,0x2780,0x278a])
+for (const base of [0x2776,0x2780,0x278a,0x24f5])
   for (let k=0;k<10;k++) digits.set(String.fromCharCode(base+k), String(k+1));
 const tailCode = /(本文[档檔]?[来來]自(?:企[鹅鵝])?群|(?:企[鹅鵝]|吃肉|日更肉|每日更文|[来來]|[扣叩]|追文|h文追新|入|加)?[群羣裙峮](?:[扣叩q]{1,2}|[主紸][号號])?|追更q|追文|[抠摳]?qun|粩阿饴扣[号號]|肉文|qq?)?(\d{8,11})(制作|製作|整理本文|追更本文|更多好[文纹紋]|[还還]有福利|每日h文|肉文)?$/;
 function suffix(t) {
@@ -209,12 +209,13 @@ function suffix(t) {
   if (team) return {start:team.index,reason:'章名後的整理署名'};
   let flat='', at=[];
   for (let k=Math.max(0,t.length-96);k<t.length;k++) {
-    const c=t[k];
+    const c=t.codePointAt(k)>0xffff?t.slice(k,k+2):t[k];
     const part=digits.get(c) || (/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC'));
     for (const ch of part.toLowerCase()) {
       const x=digits.get(ch)||ch;
       if (word.test(x)) {flat+=x; at.push(k)}
     }
+    k+=c.length-1;
   }
   const sig=flat.match(/(?:[长長][腿蹆]\d{0,4}[老佬]\d{0,4}[啊阿]\d{0,4}姨\d{0,4}[整证證]\d{0,4}理(?:[长長]腿老阿姨追[雯文])?|[长長]腿老阿姨追[雯文])$/);
   if (sig) {
@@ -501,7 +502,7 @@ function scan(text,rules=[]) {
         // 緊接的號碼（貳呜 尔陸贰凌铃菱钯）也一併刪除。
         const run=digitRuns(raw.slice(b))[0];
         if (tool && run?.at[0]===0 && run.s.length>=6) {
-          b+=run.at.at(-1)+1;
+          b+=past(raw.slice(b),run.at.at(-1));
           while (b<raw.length && !sentence.test(raw[b])) b++;
         }
         const soft = c => c!==undefined && !sentence.test(c);
@@ -737,15 +738,20 @@ function digitRuns(t) {
   const out=[];
   let cur=null;
   for(let k=0;k<t.length;k++){
-    const d=digitOf(t[k]);
+    const c=t.codePointAt(k)>0xffff?t.slice(k,k+2):t[k];
+    // 夾在數字之間的直線（8𝟝|𝟖⑼）當作 1。
+    const d=c==='|' && cur && digitOf(String.fromCodePoint(t.codePointAt(k+1)||0))?'1':digitOf(c);
     if(d){
       if(!cur)out.push(cur={s:'',at:[]});
       for(const x of d){cur.s+=x;cur.at.push(k)}
+      k+=c.length-1;
     // 夾在數字之間的單個英文字母（105Ｕ885、⑨T/Ο）當作干擾符號。
     }else if(word.test(t[k]) && !(cur && /^[a-z]$/i.test(t[k].normalize('NFKC')) && digitOf(t.slice(k+1).match(/^[^\p{L}\p{N}\s]*(.?)/u)[1])))cur=null;
   }
   return out;
 }
+// 數字在 t 裡結束的位置（數學粗體 𝟕 等佔兩個字元）。
+const past=(t,k)=>k+(t.codePointAt(k)>0xffff?2:1);
 // 規則裡 8 位以上的號碼視為已知群號。書中同一號碼的任何寫法都會標出，再連同緊貼的加群字眼一起刪除。
 function learn(rules) {
   const found=new Set();
@@ -773,7 +779,7 @@ function knownNumbers(t,numbers,whole) {
   const found=[];
   for(const run of digitRuns(t))for(const num of numbers)
     for(const [p,len] of places(run.s,num)){
-      let a=run.at[p], b=run.at[p+len-1]+1, s='', at=[];
+      let a=run.at[p], b=past(t,run.at[p+len-1]), s='', at=[];
       // 往前、往後略過符號找加群字眼，遇到句子標點就停，不會吃進正文。
       for(let k=a-1;k>=0 && s.length<24 && !stop.test(t[k]);k--)
         if(word.test(t[k])){s=t[k]+s;at.unshift(k)}
@@ -793,8 +799,17 @@ function knownNumbers(t,numbers,whole) {
       // 前後只剩符號時刪到段首或段尾。段尾只剩另一串諧音號碼（貳呜 尔陸贰凌铃菱钯）時也一併刪除。
       const after=digitRuns(t.slice(b));
       if(plain.test(t.slice(b)) || after.length===1 && after[0].s.length>=6 &&
-        plain.test(t.slice(b,b+after[0].at[0])) && plain.test(t.slice(b+after[0].at.at(-1)+1)))b=t.length;
+        plain.test(t.slice(b,b+after[0].at[0])) && plain.test(t.slice(b+past(t.slice(b),after[0].at.at(-1)))))b=t.length;
       if(plain.test(t.slice(0,a)))a=0;
+      // 段尾號碼前、句末標點之後的短字串夾著變形外文字母（ǬǪ綆新㪊、毎鈤追更þȫ海䉎）或加群用語時一併刪除。
+      if(b===t.length && a>0){
+        const k=Math.max(...[...'。！？!?…”」』~～—'].map(c=>t.lastIndexOf(c,a-1))), seg=t.slice(k+1,a);
+        if(k>=0 && seg.length<=16 && !/\p{N}/u.test(seg) && (/[^\P{L}\p{Script=Han}\x00-\x7f\uff00-\uffef]/u.test(seg) || pitch.test(seg))){
+          // 對白誤用「“」收尾（…一些。““ǪԚ）時保留第一個引號。
+          const open=(t.slice(0,k+1).match(/“/g)||[]).length>(t.slice(0,k+1).match(/”/g)||[]).length;
+          a=k+1+(open && seg[0]==='“');
+        }
+      }
       found.push([a,b,num]);
     }
   found.sort((x,y)=>x[0]-y[0]);
@@ -845,7 +860,7 @@ function analyse(text,rows,base,rules) {
   rows.forEach(({raw},i)=>{
     for(const run of digitRuns(raw)){
       if(run.s.length<8 || run.s.length>12)continue;
-      const form=raw.slice(run.at[0],run.at.at(-1)+1);
+      const form=raw.slice(run.at[0],past(raw,run.at.at(-1)));
       if(!seen.has(run.s))seen.set(run.s,{lines:new Set(),forms:new Set()});
       const x=seen.get(run.s);
       x.lines.add(i);x.forms.add(form);
