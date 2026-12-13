@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>TXT / EPUB 廣告掃描 · 離線版</title>
+<meta name="claude:search" content="在瀏覽器內掃描 TXT 或 EPUB 小說，找出夾在正文裡的加群廣告、變形群號、整理署名和水印。逐項勾選要刪除的文字，再匯出清理後的副本。可保存個人廣告規則。檔案只在本機處理，不會上傳。">
+<style>
+:root{color-scheme:light;--ink:#1f342f;--dim:#596b64;--green:#13634e;--line:#d8dfd8;--wash:#edf4ef;--paper:#fffefa;--warn:#a33926;--gold:#8a571e}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#f6f6f1;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer}button{background:none;border:none;font-weight:600;padding:7px 12px;border-radius:8px;line-height:1.6}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #bf852f;outline-offset:3px}
+button:hover{background:#e3ede7}button:disabled{opacity:.5;cursor:default}
+svg{flex:none;vertical-align:middle}.wrap{width:min(1060px,92%);margin:0 auto}
+.flex{display:flex;align-items:center;gap:12px}.spread{justify-content:space-between}
+header{border-bottom:1px solid var(--line);background:var(--paper)}header .wrap{height:76px}
+h1,h2,p{margin:0}h1{font-size:19px;letter-spacing:.03em}.quiet{color:var(--dim);font-size:14px}
+.secure{color:var(--green);gap:6px;font-size:14px}
+.solid{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 24px;background:var(--green);color:white;border:1px solid #155a48}
+.solid:hover{background:#104c3d}.plain{border:1px solid var(--line);background:var(--paper);white-space:nowrap}
+#start{padding:clamp(44px,10vh,116px) 0 40px}
+#sheet{display:grid;grid-template-columns:1.06fr 1fr;gap:48px;align-items:center;padding:clamp(30px,5vw,62px);background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 44px #132d2010}
+.serif{font-family:"Songti TC","Songti SC","Noto Serif CJK TC","PMingLiU",serif}
+h2.serif{font-size:clamp(29px,3.3vw,42px);letter-spacing:.025em;line-height:1.36;color:#153f35;margin:0 0 16px}
+.intro{font-size:16px;color:var(--dim);line-height:1.9;max-width:27em}
+.sample{padding:17px 0 0;margin-top:26px;border-top:1px solid var(--line)}
+.sample p{font-size:18px;margin:6px 0}.sample small{font-size:13px;color:var(--dim)}
+del{background:#fce5da;text-decoration-thickness:1.5px;border-radius:3px;color:var(--warn)}
+#target{border:1.5px dashed #8ab3a1;border-radius:14px;text-align:center;background:#f1f7f3;padding:44px 18px}
+#target.over{background:#dcede3;outline:3px solid var(--green)}#target .solid{font-size:16px;min-width:165px}
+#target p{font-weight:600;font-size:17px;margin:10px 0 18px}#target .quiet{font-size:13px;margin-top:14px}
+#help{margin:21px auto 0;text-align:center}#help b{color:var(--ink)}
+#notice{margin:14px auto;padding:12px 16px;border-radius:8px;background:#fff0dc;color:#7a3d12}
+#notice select{margin-left:12px;padding:4px;border-radius:4px}
+#review{padding:24px 0 124px}.file{min-width:0}.file h2{font-size:21px;overflow-wrap:anywhere;line-height:1.4;margin-bottom:4px}
+#filters{margin-top:24px;flex-wrap:wrap;gap:8px}
+#filters button{display:flex;gap:12px;align-items:center;padding:9px 15px;border:1px solid var(--line);background:var(--paper);font-size:14px}
+#filters button b{font-size:14px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#filters button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}
+#filters button[aria-pressed=true] b{color:#def6ed}#filters button:hover{border-color:var(--green)}
+.tools{margin:18px 0 10px;gap:8px;flex-wrap:wrap}.tools div{display:flex;gap:4px}.tools button{font-size:14px;color:var(--green);padding:5px 9px}
+#list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--paper)}
+.hit{display:grid;grid-template-columns:24px minmax(136px,18%) 1fr;align-items:start;padding:19px 22px;gap:14px;cursor:pointer}
+.hit+.hit{border-top:1px solid #e1e6df}.hit:hover{background:#f6f9f5}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--green);margin:5px 0 0;cursor:pointer}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;font-weight:600;color:#21644d;background:#e2f0e8}
+.tag.check{background:#faecd6;color:var(--gold)}.tag.info{background:#e8eef6;color:#425c80}
+.place{font-size:13px;font-variant-numeric:tabular-nums;color:var(--dim);padding-top:5px}
+.reason{font-size:13px;color:var(--dim);margin-bottom:5px}
+.quote{font-family:"Songti TC","Songti SC","Noto Serif CJK TC",serif;font-size:17px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.chosen mark{color:var(--warn);background:#fde6dc;text-decoration:line-through;text-decoration-thickness:1.2px}
+.msg{text-align:center;padding:50px 20px}.msg strong{display:block;font-size:19px;margin-bottom:8px}
+#bar{background:var(--paper);position:fixed;bottom:0;left:0;right:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #21442d08}
+#bar .wrap{padding:14px 0 calc(14px + env(safe-area-inset-bottom))}#bar strong{font-size:17px;color:var(--green)}
+#bar .solid{min-width:144px}.status{font-size:13px;color:var(--dim)}
+@media(max-width:800px){
+  #sheet{gap:25px;grid-template-columns:1fr;padding:26px}.intro{max-width:100%}#start{padding:24px 0}.sample{margin-top:16px;padding-top:13px}
+  #target{padding:25px 14px}#target>svg{width:75px;height:62px}#target p{font-size:15px;margin:5px 0 12px}
+  #filters button{padding:8px 10px;gap:6px}.hit{grid-template-columns:21px 1fr;gap:8px 12px;padding:15px}
+  .location{display:flex;gap:12px;align-items:center}.place{padding:0}.hit>div:last-child{grid-column:2;min-width:0}
+  #help{text-align:left}#review{padding-bottom:144px}
+}
+@media(max-width:550px){
+  header .wrap{height:64px}h1{font-size:16px}.secure{font-size:12px}.secure span{display:none}header .flex{gap:7px}
+  .file h2{font-size:16px}.file .quiet,.tools .quiet{font-size:13px}#filters{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:17px}
+  #filters button{justify-content:space-between}.tools{margin:12px 0 7px}#bar strong{font-size:15px}
+  #bar .solid{min-width:auto;white-space:nowrap;padding:11px 13px}.status{font-size:12px}.solid svg{display:none}
+  #sheet{padding:21px}.sample p{font-size:16px}.file+button{font-size:13px}.quote{font-size:16px}
+}
+#rulesOpen{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--green)}
+#ruleCount{background:var(--wash);border-radius:5px;padding:0 6px;font-size:13px}
+.headline{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.shortcuts{display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap}
+.toolbar{position:sticky;top:0;z-index:1;background:#f6f6f1;padding:12px 0 1px;margin-top:6px}
+#filters{margin-top:0}#filters button{padding:8px 11px;gap:8px}
+#groupLine{margin-top:12px;font-size:14px;color:var(--dim);flex-wrap:wrap}
+#group{min-width:0;max-width:100%;padding:7px 10px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.tools{margin-top:10px}.tools button{white-space:nowrap}
+.ruleFrom{font-weight:500;font-size:13px;color:var(--green);border:1px solid var(--line);background:white;padding:3px 8px;margin-top:7px}
+.quote{user-select:text;cursor:text}.hit>div:last-child{min-width:0}
+.proof{font-size:12px;padding:2px 6px;color:#415777;background:#edf0f6;border-radius:4px}
+#bar{z-index:2}
+dialog{background:var(--paper);color:var(--ink);border:none;width:min(760px,94vw);padding:0;border-radius:16px;max-height:91vh;max-height:91dvh;box-shadow:0 16px 72px #102d2333}
+dialog::backdrop{background:rgba(18,38,32,.45)}
+body:has(dialog[open]){overflow:hidden}
+.dialogHead{padding:17px 24px;position:sticky;top:0;background:var(--paper);z-index:1;border-bottom:1px solid var(--line)}
+.dialogHead h2{font-size:21px}.panel{padding:20px 24px}
+dialog h3{margin:0;font-size:16px}dialog button{font-size:14px}dialog .solid{padding:8px 14px}
+textarea,input[type=text],input[type=search]{display:block;font:inherit;color:var(--ink);border:1px solid #b4c6bc;background:white;border-radius:8px;padding:9px 12px;min-width:0;width:100%}
+textarea:focus,input:focus{outline:2px solid #13634e}
+#original{font-size:16px;line-height:1.85;height:clamp(200px,32vh,340px);resize:vertical;white-space:pre-wrap}
+#picker{padding:14px;background:var(--wash);border-radius:10px;margin-bottom:15px}
+#picker .flex{margin:8px 0;gap:6px}.entry{margin:7px 0 8px}
+#picker .flex:first-child{margin-top:0}
+#picker h3{line-height:1.4}#toggleOriginal{color:var(--green);white-space:nowrap;padding:5px 8px}
+#chapterLabel{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--green);font-size:14px}
+#chapterNote{font-size:13px;color:var(--dim)}
+#chapter{flex:1;min-width:0;width:0;padding:8px 6px;border-radius:8px;border:1px solid #b4c6bc;background:var(--paper);font-size:15px;text-overflow:ellipsis}
+#chapterNav button{padding:7px 9px}
+.actionRow,.libraryHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.actionRow{margin-top:13px}
+.checkLine{display:flex;align-items:flex-start;gap:7px;font-size:14px;color:var(--dim);cursor:pointer}
+.checkLine input{margin:2px 0;flex:none}
+#examples{max-height:220px;overflow:auto;margin-top:10px;background:#f3f5ef;border-radius:8px}
+#examples:not(:empty){padding:12px 14px}
+#examples div{padding:5px 0;overflow-wrap:anywhere;font-size:14px}
+#examples b{font-size:14px;color:var(--green)}
+#feedback:not(:empty){margin-top:10px;font-size:14px;color:var(--green)}
+#feedback.error,#storeState.error{color:var(--warn)}
+.library{border-top:1px solid var(--line);padding:18px 24px 22px}
+.libraryHead h3{margin-right:auto}
+#saved{margin:12px 0}.savedRule{border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.savedRule .tag{flex:none}.savedRule .name{flex:1;min-width:0;text-align:left;padding:5px;overflow-wrap:anywhere;font-weight:500}
+.remove{color:var(--warn);flex-shrink:0}.savedRule .tag.ignore{background:#e5eef8;color:#3b5781}
+#storeState{background:var(--wash);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--green)}
+#storeState.error{background:#fff1dd}
+@media(max-width:900px){.toolbar{position:static}.headline{align-items:flex-start}.shortcuts button{font-size:14px}.file h2{font-size:18px}}
+@media(max-width:700px){.secure span{display:none}#filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#filters button{justify-content:space-between}.panel,.library,.dialogHead{padding:14px 16px}.actionRow,.libraryHead{gap:6px}.libraryHead h3{width:100%}.location .ruleFrom{margin:0 0 0 auto}.shortcuts{gap:5px}.ruleFrom{white-space:nowrap}.proof{display:inline-block}.entry{gap:6px}dialog .plain{padding:7px 9px}}
+@media(max-width:470px){.secure{display:none}.actionRow button{padding:7px 10px}.dialogHead h2{font-size:18px}.entry{flex-wrap:wrap}.entry input{width:100%}.savedRule{gap:6px}.savedRule .remove{padding:6px}#ruleCount{font-size:12px}}
+@media(max-height:520px){.toolbar{position:static}.dialogHead{position:static}}
+</style>
+</head>
+<body>
+<header><div class="wrap flex spread">
+<div class="flex"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#13634e"/><path d="M8 9Q14 8 18 11Q22 8 28 9V26Q23 25 18 28Q13 25 8 26Z M18 11V27" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="m21 17 1.7 2 3.3-4.5" stroke="#f5cf82" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>TXT / EPUB 廣告掃描</h1></div>
+<div class="flex"><div class="secure flex"><svg width="17" height="19" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2 16 5V10Q16 15 9 18Q2 15 2 10V5Z"/><path d="m6 10 2 2 4-5"/></svg>全程離線<span>・檔案不上傳</span></div>
+<button id="rulesOpen" class="plain"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><path d="M1 4H4M8 4H15M1 12H8M12 12H15"/><circle cx="6" cy="4" r="2"/><circle cx="10" cy="12" r="2"/></svg>個人規則 <b id="ruleCount">0</b></button></div>
+</div></header>
+<main class="wrap">
+<input type="file" id="source" accept=".txt,.epub,text/plain,application/epub+zip" hidden>
+<div id="notice" role="status" hidden><span id="warning"></span><select id="encoding" aria-label="文字編碼" hidden><option value="">選擇原始編碼</option><option value="big5">Big5</option><option value="gb18030">GB18030 / GBK</option></select></div>
+<section id="start">
+<div id="sheet">
+<div>
+<h2 class="serif">清理小說裡的廣告</h2>
+<p class="intro">比對不同章節的重複片段，找出異常符號、變形群號和水印。你也可以把漏掉的廣告存成個人規則。</p>
+<div class="sample"><small>清理示例</small><p class="serif">第一章　海邊小站<del>×小站團隊整理</del></p>
+<p class="serif"><del>讀者群①②③④⑤⑥</del>霧散了，船也靠岸了。</p>
+<small>只會移除勾選的劃線文字。</small></div>
+</div>
+<div id="target">
+<svg width="108" height="92" viewBox="0 0 108 92" fill="none" aria-hidden="true"><ellipse cx="53" cy="83" rx="41" ry="4" fill="#d6e8de"/><g transform="rotate(-10 49 43)"><rect x="24" y="12" width="48" height="65" rx="5" fill="#d3e5da" stroke="#73978a" stroke-width="1.5"/></g><rect x="33" y="6" width="49" height="70" rx="5" fill="#fffefa" stroke="#24604f" stroke-width="1.8"/><path d="M43 19H61M43 30H71M43 39H71M43 48H64M43 57H54" stroke="#78998c" stroke-width="2" stroke-linecap="round"/><path d="M42 39H57" stroke="#d57a5d" stroke-width="5" opacity=".58"/><circle cx="77" cy="62" r="17" fill="#13634e"/><path d="M77 70V55M70 62L77 55L84 62" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<p>把 TXT 或 EPUB 檔拖到這裡</p><button type="button" id="choose" class="solid">選擇 TXT / EPUB 檔案</button>
+<div class="quiet">在這部裝置上處理，原檔不會被改動</div>
+</div></div>
+<p class="quiet" id="help"><b>準備匯入小書匠？</b> 掃描後先查看「待確認」，再將匯出的 UTF-8 文字檔匯入小書匠。</p>
+</section>
+<section id="review" hidden>
+<div class="headline"><div class="file"><h2 id="name"></h2><p class="quiet" id="meta"></p></div>
+<div class="shortcuts"><button class="plain" id="chooseText">章節目錄與原文</button><button class="plain" id="reset">關閉書稿</button></div></div>
+<div class="toolbar">
+<nav id="filters" class="flex" aria-label="篩選掃描結果"></nav>
+<div id="groupLine" class="flex" hidden><label for="group">重複片段</label><select id="group"></select></div>
+<div class="flex spread tools"><p class="quiet" id="hint"></p>
+<div><button id="batch"></button><button id="restore">恢復預設</button></div></div></div>
+<div id="list"></div>
+<div id="bar"><div class="wrap flex spread">
+<div aria-live="polite"><strong id="summary"></strong><div class="status" id="status">匯出 UTF-8 副本，原檔保持不變。</div></div>
+<button type="button" class="solid" id="save"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2V13M5 8L10 13 15 8M3 14V17H17V14"/></svg>匯出 TXT</button>
+</div></div>
+</section>
+<noscript>請在 Safari 或 Chrome 中開啟這份 HTML，並啟用 JavaScript 以執行離線掃描。</noscript>
+</main>
+<dialog id="ruleBox" aria-labelledby="dialogTitle">
+<div class="dialogHead flex spread"><h2 id="dialogTitle">個人規則</h2><button class="plain" id="finish">完成</button></div>
+<div class="panel">
+<section id="picker" hidden>
+<div class="flex spread"><h3 id="viewTitle" aria-live="polite">清理預覽</h3><button id="toggleOriginal">查看原文</button></div>
+<label id="chapterLabel" for="chapter"><b>章節目錄</b><span id="chapterNote"></span></label>
+<div id="chapterNav" class="flex"><button class="plain" id="prevChapter">上一章</button><select id="chapter" aria-label="選擇章節" aria-describedby="chapterNote"></select><button class="plain" id="nextChapter">下一章</button></div>
+<div class="flex"><input id="findText" type="search" placeholder="搜尋全書" aria-label="搜尋全書" spellcheck="false" autocomplete="off"><button class="plain" id="findNext">找下一處</button></div>
+<textarea id="original" aria-label="原文" readonly spellcheck="false" autocomplete="off"></textarea>
+<div class="flex spread"><small class="quiet">只選廣告文字，保留前後標點。</small><button id="useText" class="plain">使用選取文字</button></div>
+</section>
+<label for="pattern"><b>要比對的文字</b></label>
+<div class="entry flex"><input id="pattern" type="text" placeholder="輸入或貼上廣告片段" autocomplete="off" spellcheck="false"><button id="similar" class="plain">搜尋相似變體</button></div>
+<label class="checkLine"><input type="checkbox" id="variants"><span id="variantHint"></span></label>
+<div id="examples" aria-live="polite"></div>
+<div class="actionRow"><button class="solid" id="remember">加入廣告規則</button><button class="plain" id="protect">永遠忽略</button><button id="clearEntry">清空輸入</button></div>
+<p class="quiet" style="margin-top:8px">廣告規則會預選完整相符的文字。「永遠忽略」會保護原字串，優先於其他規則。</p>
+<p id="feedback" role="status"></p>
+</div>
+<section class="library">
+<div class="libraryHead"><h3 id="libraryTitle">已保存的規則</h3><button class="plain" id="importRules">匯入規則</button><input id="json" type="file" hidden accept=".json,application/json"><button class="plain" id="exportRules">匯出規則</button></div>
+<p class="quiet">選取已保存的文字可變更規則。匯入 JSON 會合併規則，同名衝突時保留現有設定。</p>
+<div id="saved"></div>
+<p id="storeState"></p>
+</section>
+</dialog>
+<script>
+'use strict';
+// 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
+const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵oOＯ',
+  '一壹幺衣依医醫妖腰➊','二贰貳两兩儿兒洱珥Ⅱ','三叁叄參仨彡散ⅢՅ',
+  '四肆驷駟寺','五伍武午舞无無吾唔妩嫵鹉鵡捂侮',
+  '六陆陸溜留遛柳流刘劉浏瀏瘤馏餾б','七柒妻期砌起启欺凄淒沏➆շ',
+  '八捌岜芭巴吧笆罢罷扒霸','九玖久酒舅就旧舊镹奺韭'];
+const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
+for (const base of [0x2776,0x2780,0x278a])
+  for (let k=0;k<10;k++) digits.set(String.fromCharCode(base+k), String(k+1));
+const tailCode = /(本文[档檔]?[来來]自(?:企[鹅鵝])?群|(?:企[鹅鵝]|吃肉|日更肉|每日更文|[来來]|[扣叩]|追文|h文追新|入|加)?[群羣裙](?:[扣叩q]{1,2}|[主紸][号號])?|追更q|追文|[抠摳]?qun|粩阿饴扣[号號]|肉文|qq?)?(\d{8,11})(制作|製作|整理本文|追更本文|更多好[文纹紋]|[还還]有福利|每日h文|肉文)?$/;
+function suffix(t) {
+  const team = /^第.{1,12}[章回節节]/.test(t) && /×[\p{L}\d·，_-]{1,18}(?:團隊|团队|小組|小组)(?:整理|製作|制作)$/u.exec(t);
+  if (team) return {start:team.index,reason:'章名後的整理署名'};
+  let flat='', at=[];
+  for (let k=Math.max(0,t.length-96);k<t.length;k++) {
+    const c=t[k];
+    const part=digits.get(c) || (/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC'));
+    for (const ch of part.toLowerCase()) {
+      if (/[\p{L}\p{N}]/u.test(ch)) {flat+=ch; at.push(k)}
+    }
+  }
+  const sig=flat.match(/(?:[长長]腿\d{1,4}老[啊阿]姨\d{1,4}整理(?:[长長]腿老阿姨追[雯文])?|[长長]腿老阿姨追[雯文])$/);
+  if (sig) {
+    let start=at[sig.index];
+    if (t[start-1]==='×') start--;
+    return {start,reason:/^第.{1,12}章/.test(t)?'章名後的整理署名':'段尾追文水印'};
+  }
+  const m=flat.match(tailCode);
+  if (!m) return;
+  let start=at[m.index];
+  if (/^[来來加扣叩入][群羣裙]$/.test(m[1]) && /[。！？…」”]/.test(t.slice(start,at[m.index+1]))) start=at[m.index+1];
+  return {start, number:m[2], label:m[1]||m[3],reason:'段尾加群廣告'};
+}
+
+// 所有刪除位置都指向原文。只把用於比對的段首另做正規化。
+function scan(text,rules=[]) {
+  const hits = [], rows = [];
+  for (const m of text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+    if (!m[0]) break;
+    rows.push({raw:m[1], start:m.index, end:m.index+m[0].length});
+  }
+  const lan = '[兰蘭澜瀾斓斕岚嵐蓝藍灆籣谰讕孄葻籃篮]';
+  const sheng = '[生笙苼甡珄泩栍殸聲声狌申昇殅]';
+  const sig = lan + '[·◆★&=—-]{0,3}' + sheng;
+  const signed = new RegExp('^'+sig+'(?:[柠檸]檬[〃-]?|整理|[/／]?[独獨]家|[?？]更)');
+  const short = new RegExp('^'+sig);
+  const field = '[^0-9\\s]{1,2}';
+  const serial = new RegExp('^([+*『·斓斕ゞ\uE000-\uF8FF]?)\\d{4}'+field+'\\d{2}'+field+'\\d{4}'+field+'\\d{2}'+field+'\\d{2}');
+  const num = '[0-9零〇一二三四五六七八九幺两兩壹貳贰叁參肆伍陸陆柒捌玖]';
+  const group = new RegExp('^(?:'+sig+'|加入?|可加|歡迎加入|欢迎加入|管理|讀者|读者|企[鹅鵝]|[鹅鵝]|肉文|海棠|popo)?\\s*(?:q(?:\\s*q)?(?:\\s*[群羣裙])?|[群羣裙]|qun|微[信訊])(?:\\s*[号號])?[\\s:：·.\\-_/]*('+num+'(?:[\\s·.◆*\\-_/]*'+num+'){5,11})(?!\\d)','i');
+  const day = new RegExp('^日更'+num+'{8,11}[,，]');
+  const divider = /^[━─◆=*—-]{6,}$/;
+  const byTeam = /^本[书書文].{0,18}(?:為您|为您|為你|为你)?整理[。！!]?$/;
+  const contact = /^(?:管理q|加?q{1,2}[羣群裙]|(?:海棠|popo|读者|讀者)?[羣群裙])[:：]?[\d０-９①-⒛·.\s-]{6,}$/i;
+  const brand = new Set(), numbers = new Set(), unlabelled = [];
+  const at = i => rows[i]?.raw.trim() || '';
+  const add = (i,j,kind,reason,start=rows[i].start,end=rows[j].end) => {
+    hits.push({i,j,kind,reason,start,end,selected:kind==='ad'});
+  };
+
+  function prefix(s) {
+    // 同一組數字被分成五截，間隔混入不同文字、假名及裝飾符號。
+    const intro = s.match(day)?.[0] || '';
+    const code = s.slice(intro.length).match(serial);
+    if (code && /[兰蘭斓澜岚苼泩檬柠晟〃呏しゞζゾ]/.test(code[0])) {
+      let n = intro.length + code[0].length;
+      if (code[1] && s[n] === (code[1]==='『'?'』':code[1])) n++;
+      else if (/^[斓斕]$/.test(code[1]) && /^[苼生]/.test(s[n])) n++;
+      const tail = s.slice(n).match(/^公[众眾][号號浩][兰蘭]\d?生\d?[柠檸]\d?檬/);
+      return [n+(tail?.[0].length||0), 'ad', '穿插符號的數字水印'];
+    }
+    const packed = s.match(/^[斓斕][0-9零〇一二三四五六七八九壹贰叁肆伍陆柒捌玖]{9}s/i);
+    if (packed) return [packed[0].length,'ad','混合數字群號'];
+    const g = s.match(group);
+    if (g) {
+      let n = g[0].length;
+      const nextWord=g[1].match(/^([\d\s·.◆*_/\\-]{6,})([一二三四五六七八九]+)$/);
+      if (nextWord && s.length>n) n-=nextWord[2].length;
+      if (/^裙/.test(s) && /[噺玟]/.test(s[n])) n++;
+      if (/^qun[\u4e00-\u9fff]{9}兰/i.test(s) && /^兰(?=\p{Script=Han})/u.test(s.slice(n))) n++;
+      return [n,'ad','群號或聯絡方式'];
+    }
+    const label = s.match(signed) || s.match(/^じ笙n[ΜM][ЩW]/i);
+    if (label) return [label[0].length,'ad','整理者水印'];
+    const small = s.match(short);
+    if (small) return [small[0].length,'check','同音短水印，可能是人名'];
+  }
+
+  for (let i=0;i<rows.length;i++) {
+    const raw=rows[i].raw, t=raw.trim();
+    if (!t) continue;
+    // 僅合併有分隔線、整理署名及聯絡資訊的宣傳區，不吞掉相鄰的版權或正文。
+    if (divider.test(t) && byTeam.test(at(i+1))) {
+      let j=i+2;
+      if (divider.test(at(j))) j++;
+      const first=j;
+      while (j<rows.length && j-first<6 && contact.test(at(j))) j++;
+      if (j>first) {
+        while (/^(?:稳定日更|穩定日更|各种类型.{0,14}需求|各種類型.{0,14}需求)[，。！!]?$/u.test(at(j))) j++;
+        if (divider.test(at(j))) j++;
+        add(i,j-1,'ad','整理團隊宣傳區'); i=j-1; continue;
+      }
+    }
+    if (/^更多.{0,8}可加[:：]?$/.test(t) && /^群[·:：\s\d-]/.test(at(i+1)) && /^q[·:：\s\d-]/i.test(at(i+2)) &&
+        [at(i+1),at(i+2)].every(x=>/^[q群][·:：\s\d./-]+$/i.test(x) && x.replace(/\D/g,'').length>=6)) {
+      add(i,i+2,'ad','跨行加群廣告'); i+=2; continue;
+    }
+    const compact=t.slice(0,150).normalize('NFKC').replace(/[\s/／·◆★♫☆♠、.。:：＿_\-]/gu,'');
+    if (t.length<=150 && /^q{1,2}[群羣裙]\d{6,12}追文.{0,20}找文.{0,32}(?:好文|来撩|來撩)[~～!！]*$/i.test(compact)) {
+      add(i,i,'ad','讀者群招募'); continue;
+    }
+    if (t.length<=150 && /^(?:[兰蘭]生[柠檸]檬(?:更新)?整理|看最新.{1,24}加)(?:企[鹅鵝]|qq)?[群羣裙]\d{6,12}$/i.test(compact)) {
+      add(i,i,'ad','符號拆字的群廣告'); continue;
+    }
+    const offset=rows[i].start+raw.length-raw.trimStart().length;
+    let s='', ends=[];
+    for (let k=0;k<Math.min(t.length,100);k++) {
+      const ch=t[k], num=ch.charCodeAt(0)-0x2460;
+      if (/[\u200B-\u200D\u2060\uFEFF]/.test(ch)) continue;
+      const part=num>=0 && num<60 ? String(num%20+1) : /[！-～]/.test(ch)?ch.normalize('NFKC'):ch;
+      s+=part;
+      for (let p=0;p<part.length;p++) ends.push(k+1);
+    }
+    const match=prefix(s);
+    if (match) {
+      const [length,kind,reason]=match;
+      if (kind==='check') brand.add(s.slice(0,length));
+      const n=ends[length-1];
+      if (n===t.length) add(i,i,kind,reason);
+      else if (n) add(i,i,kind,reason,offset,offset+n);
+      continue;
+    }
+    const tail=suffix(t);
+    if (tail) {
+      if (tail.number && !tail.label) {
+        unlabelled.push({i,offset,t,...tail}); continue;
+      }
+      if (tail.number) numbers.add(tail.number);
+      if (tail.start===0) add(i,i,'ad',tail.reason);
+      else add(i,i,'ad',tail.reason,offset+tail.start,offset+t.length);
+      continue;
+    }
+    // 作者公告及原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。
+    const url=t.match(/(?:https?:\/\/|www\.)[a-z0-9\-._~:/?#@!$&'()*+,;=%]+/i);
+    if (url && !/[<>"']/u.test(t)) {
+      if (/^(?:(?:網址|网址|原文|来源|來源|原址|书源|書源)[:：]\s*)?$/.test(t.slice(0,url.index)) && url.index+url[0].length===t.length)
+        add(i,i,'info','網址，可能是書籍來源');
+      else add(i,i,'info','文中連結',offset+url.index,offset+url.index+url[0].length);
+    }
+    else if (t.length<150 && /(?:赠品|贈品|购买|購買).{0,12}pdf.{0,16}(?:购入|購入)|^剧情章\d+po币|^劇情章\d+po幣|珠珠得到鼓[励勵]|^(?:求收藏|求推荐|求推薦|求月票|[关關]注公[众眾][号號]|打[赏賞]|加群|微信群|qq群)|(?:前往我?|注册|註冊)wb|^[邮郵](?:箱|件)?[：:].+@/.test(t.toLowerCase()))
+      add(i,i,'info','作者書訊或支持邀請');
+  }
+  // 純數字不直接視為廣告。需與書中有加群提示的號碼相符，並且有明確的句末邊界。
+  for (const {i,t,start,offset,number} of unlabelled) {
+    if (start && !/[。！？!?”」』…~\]]/.test(t[start-1])) continue;
+    const known=numbers.has(number);
+    const similar=!known && [...number].some((d,k)=>d===number[k+1] && numbers.has(number.slice(0,k)+number.slice(k+1)));
+    if (!known && !similar) continue;
+    const kind=known?'ad':'check', reason=known?'與加群廣告相同的號碼':'疑似重複數字的變形群號';
+    if (start) add(i,i,kind,reason,offset+start,offset+t.length);
+    else add(i,i,kind,reason);
+  }
+  // 大量變體並存時，另列極少見、緊接代詞的兩字段首，交由讀者核對。
+  if (brand.size>=5) {
+    const freq=new Map(), used=new Set(hits.map(h=>h.i));
+    for (const c of text) freq.set(c,(freq.get(c)||0)+1);
+    rows.forEach(({raw,start},i)=>{
+      if (!used.has(i) && /^[\u4e00-\u9fff]{2}(?:她|他|我|你|這|这|那|它|「|『|“)/.test(raw) &&
+          Math.min(freq.get(raw[0]),freq.get(raw[1]))===1 && Math.max(freq.get(raw[0]),freq.get(raw[1]))<=20)
+        add(i,i,'check','罕見段首，請確認是否為人名',start,start+2);
+    });
+  }
+  return analyse(text,rows,hits,rules);
+}
+function clean(text,hits) {
+  const parts=[];
+  let pos=0;
+  for (const h of hits) if (h.selected) {
+    parts.push(text.slice(pos,h.start));
+    pos=h.end;
+  }
+  parts.push(text.slice(pos));
+  return parts.join('');
+}
+
+// 比對時折疊字形，保留每個字在原文中的位置，匯出不做全書轉換。
+const forms=new Map();
+for(const set of ['兰蘭澜瀾斓斕岚嵐蓝藍灆籣谰讕孄葻籃篮','生笙苼甡珄泩栍殸聲声狌申昇殅','书書','团團','号號','读讀','鹅鵝','群羣裙','网網','载載','关關','众眾','长長','独獨','柠檸']) {
+  for (const c of set) forms.set(c,set[0]);
+}
+function folded(str,variable=false) {
+  let key='', start=[], end=[];
+  for(let i=0;i<str.length;) {
+    const raw=String.fromCodePoint(str.codePointAt(i)), from=i;
+    i+=raw.length;
+    const ch=/[零〇一二三四五六七八九幺两兩壹贰貳叁叄參肆伍陆陸柒捌玖➀-➓❶-❿]/.test(raw) ? digits.get(raw) : raw;
+    for(const c of (ch||raw).normalize('NFKC').toLowerCase()) {
+      if(!/[\p{L}\p{N}]/u.test(c)) continue;
+      if(variable && /\d/.test(c) && key.endsWith('#')) {end[end.length-1]=i;continue}
+      const v=variable && /\d/.test(c)?'#':forms.get(c)||c;
+      key+=v;
+      for(let j=0;j<v.length;j++){start.push(from);end.push(i)}
+    }
+  }
+  key=key.replace(/(?:扣扣|叩叩)(?=群)/g,'qq');
+  return {key,start,end};
+}
+function prepare(rule) {
+  if(rule.mode!=='similar')return rule;
+  const {key}=folded(rule.value,true);
+  const variable=key.replace(/#/g,'').length>=3;
+  return {...rule,variable,target:variable?key:folded(rule.value).key};
+}
+function matchRule(raw,rule,cache={}) {
+  const found=[];
+  const needle=rule.value;
+  for(let a=raw.indexOf(needle);a>=0;a=raw.indexOf(needle,a+needle.length))
+    found.push({a,b:a+needle.length,exact:true});
+  if(rule.mode!=='similar') return found;
+  const {target,variable}=rule;
+  if(target.length<2) return found;
+  const line=cache[variable]??=folded(raw,variable);
+  for(let pos=line.key.indexOf(target);pos>=0;pos=line.key.indexOf(target,pos+target.length)) {
+    let a=line.start[pos], b=line.end[pos+target.length-1];
+    if(b-a>needle.length*4+20 || found.some(x=>a<x.b && b>x.a)) continue;
+    if('【[（(《〔'.includes(needle[0]) && raw[a-1]===needle[0] && raw[b]===needle.at(-1)){a--;b++}
+    found.push({a,b,exact:false});
+  }
+  return found;
+}
+const heading=/^(?:正文[\s:·-]*)?(?:第\s*[0-9零〇一二三四五六七八九十百千萬万兩两]+\s*[章卷回部節节集話话篇]|(?:chapter|ch\.?)\s*\d+\b|(?:卷|章)\s*[0-9一二三四五六七八九十百]+(?=$|[\s:、.·-]))/i;
+const special=/^(?:序章|楔子|後記|后记|尾聲|尾声|終章|终章|番外(?:篇)?(?:[0-9零〇一二三四五六七八九十]+)?)(?=$|[\s·:、(【\]】)-])/;
+function chapterNumber(s){
+  if(/^\d+$/.test(s))return Number(s);
+  let sum=0, n=0;
+  for(const c of s){
+    const unit=({十:10,百:100,千:1000})[c];
+    if(unit){sum+=(n||1)*unit;n=0}
+    else n=n*10+'〇一二三四五六七八九'.indexOf(c==='零'?'〇':c);
+  }
+  return sum+n;
+}
+function findHeadings(book){
+  const titles=[], numbered=[];
+  let row=0, previous='', formal=false;
+  for(const line of book.matchAll(/[^\r\n]+/g)){
+    const title=line[0].trim();
+    if(!title)continue;
+    row++;
+    if(title.length>160){previous='';continue}
+    const t=title.normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/^#+\s*/,'');
+    const start=line.index, plain=t.replace(/^[【\[(〔]\s*/,'');
+    const marker=plain.match(heading);
+    if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length))) || special.test(plain)){
+      if(!previous.includes(t))titles.push({start,title});
+      if(marker)formal=true;
+      previous=t;
+      continue;
+    }
+    previous='';
+    if(formal || t.length>64)continue;
+    // 裸編號必須成系列，排除小數、日期與緊接在一起的清單。
+    const m=t.match(/^([【\[(〔]?)(\d{1,4}|[零〇一二三四五六七八九十百千]{1,7})([\]】)〕]|[.、:·\-—]\s*(?!\d)|\s+|$)/);
+    if(!m)continue;
+    const item={start,title,row,number:chapterNumber(m[2]),style:m[1]+m[3].trim()};
+    const last=numbered.at(-1);
+    if(last && row===last.row+1)last.list=item.list=true;
+    numbered.push(item);
+  }
+  // 已有「第 01 章」時，下一行的「01. 標題」是副標題。
+  if(formal)return titles;
+  let prev;
+  for(const item of numbered){
+    if(item.list)continue;
+    if(prev && item.style===prev.style && item.number===prev.number+1){
+      if(titles.at(-1)!==prev)titles.push(prev);
+      titles.push(item);
+    }
+    prev=item;
+  }
+  return titles.sort((a,b)=>a.start-b.start);
+}
+function chapterIndex(book) {
+  const parts=findHeadings(book);
+  if(parts.length){
+    if(book.slice(0,parts[0].start).trim())parts.unshift({start:0,title:'書前內容'});
+    else parts[0].start=0;
+  }else if(book.length>4000){
+    // 只供瀏覽，不切開段落，也不當作跨章重複的證據。
+    let start=0;
+    for(const line of book.matchAll(/[^\r\n]+/g)){
+      if(line.index-start<4000 || !line[0].trim())continue;
+      if(!parts.length)parts.push({start:0,title:'第 1 段',chunk:true});
+      start=line.index;
+      parts.push({start,title:'第 '+(parts.length+1)+' 段',chunk:true});
+    }
+  }
+  parts.unshift({start:0,title:'全文'});
+  return parts;
+}
+const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
+function analyse(text,rows,base,rules) {
+  const candidates=[], groups=new Map(), ignored=[], signals=new Set();
+  const starts=new Set(findHeadings(text).map(x=>x.start));
+  let chapters=0;
+  const byLine=new Map(base.map(h=>[h.i,h]));
+  const compiled=rules.filter(r=>r.value).map(prepare);
+  function collect(key,x) {
+    if(!groups.has(key))groups.set(key,{chapters:new Set(),members:[]});
+    const g=groups.get(key);
+    g.chapters.add(chapters);
+    g.members.push({...x,repeat:key});
+  }
+  for(let i=0;i<rows.length;i++) {
+    const row=rows[i], raw=row.raw, t=raw.trim();
+    if(!t)continue;
+    const offset=row.start+raw.length-raw.trimStart().length;
+    const title=starts.has(row.start);
+    if(title)chapters++;
+    const h=byLine.get(i);
+    if(h && !title && h.kind!=='info' && /群|數字|聯絡|追文/.test(h.reason)){
+      h.odd=true;signals.add(i);
+    }
+    if(chapters && h && /同音短水印|整理者水印/.test(h.reason)){
+      h.odd=true;
+      collect(folded(text.slice(h.start,h.end)).key,h);
+    }
+    function span(a,b,reason,flags={}) {
+      const full=a===0 && b===t.length;
+      return {i,j:i,kind:'check',selected:false,reason,start:full?row.start:offset+a,end:full?row.end:offset+b,...flags};
+    }
+    // 以章為單位計數。只抽取章名附註、括號片段及段落邊界，避開一般對白。
+    function inspect(a,b,tagged=false) {
+      const bit=t.slice(a,b);
+      if(!bit || bit.length>72 || /(?:^|[：:])#[^#]+#(?:[、，,\s]*#[^#]+#)*[…。]*$/.test(bit))return;
+      const symbols=(bit.match(/[◆☆★◇☀〃※§﹫^$#*%+_=<>|~\\/@↔→\uE000-\uF8FF\u200B\u2060\uFEFF]/gu)||[]).length;
+      const count=(bit.match(/[0-9０-９①-⒛❶-➓零〇壹贰貳叁參肆伍陆陸柒捌玖]/gu)||[]).length;
+      const noise=(count>=6 && (symbols>=2 || /[①-⒛❶-➓]/u.test(bit))) ||
+        (symbols>=3 && (count>0 || (bit.match(/[\p{L}]/gu)||[]).length>=3));
+      if(!noise && !tagged && !title && !symbols && !count && !/書|书|群|更|整理|整理者|校對|校对|下載|下载|公眾|公众|水印|独家|獨家|製作|制作|追文|首發|首发|資源|资源/.test(bit))return;
+      const compact=folded(bit).key.replace(/\d+/g,'');
+      const suspicious=promo.test(compact);
+      if(noise && !title && !h && !/https?:|www\.|@[\w.-]+\./i.test(bit)){
+        candidates.push(span(a,b,'數字或特殊符號密集',{odd:true}));
+        signals.add(i);
+      }
+      if(!chapters || compact.length<3 || compact.length>34 || (!suspicious && !tagged && symbols<1 && !count))return;
+      const key=compact.match(/^.{3,24}?整理/)?.[0] || compact;
+      collect(key,span(a,b,'跨章重複片段'));
+    }
+    const used=new Set();
+    function part(a,b,tagged) {
+      if(b<=a || used.has(a+':'+b))return;
+      used.add(a+':'+b);inspect(a,b,tagged);
+    }
+    if(t.length<=256 || title) {
+      for(const m of t.matchAll(/[【〔\[《][^】〕\]》\r\n]{3,50}[】〕\]》]/gu))
+        if(title || m.index===0 || m.index+m[0].length===t.length)part(m.index,m.index+m[0].length,true);
+    }
+    const tail=t.slice(-74);
+    const sep=Math.max(...['。','！','？','…','」','”','｜','×','|','※'].map(c=>tail.lastIndexOf(c)));
+    if(sep!==-1 && sep<tail.length-1) {
+      const a=t.length-tail.length+sep+(/[×※｜|]/.test(tail[sep])?0:1);
+      const isolated=/^[\p{L}\p{N}·_ 　-]{4,30}$/u.test(t.slice(a));
+      part(a,t.length,title||isolated);
+    } else if(!title && t.length<=55 && !/[。！？?!」”]$/.test(t))
+      part(0,t.length,/^[\p{L}\p{N}·_ 　-]{4,24}$/u.test(t));
+    if(title && sep===-1) {
+      const m=t.match(/[ \t　—-]([^\s　]{3,40})$/u);
+      if(m)part(t.length-m[1].length,t.length,m.index>(t.match(heading)?.[0].length||0));
+    }
+    if(!title && !h) {
+      // 不以整段為單位。即使沒有加群提示，仍能單獨標出穿插符號的號碼。
+      const embedded=/\p{N}[\p{N}#￥·=_/$%*★◆↔\u200B\u2060-]{4,34}\p{N}/gu;
+      for(const m of t.matchAll(embedded)) {
+        if(/[①-⒛➀-➓❶-❿#￥$%*★◆↔\u200B\u2060]/u.test(m[0]))part(m.index,m.index+m[0].length,false);
+      }
+      const start=t.match(/^.{3,34}?(?:整理|出品|校對|校对|製作|制作|发布|發佈|書屋|书屋)[·★◆】]?/u);
+      if(start && start[0].length<t.length && !/[，。！？、]/.test(start[0]))part(0,start[0].length,false);
+    }
+    if(!compiled.length) continue;
+    const cache={};
+    for(const rule of compiled) {
+      for(const {a,b,exact} of matchRule(t,rule,cache)){
+        const x=span(a,b,exact?'個人廣告規則':'個人規則的相似寫法',{custom:true});
+        if(rule.mode==='ignore')ignored.push(x);
+        else {
+          if(exact || rule.confirmed){x.kind='ad';x.selected=true;x.rule=rule.value}
+          candidates.push(x);
+        }
+      }
+    }
+  }
+  for(const g of groups.values()) {
+    if(g.chapters.size<3)continue;
+    for(const x of g.members) {
+      x.coverage=g.chapters.size;
+      candidates.push(x);
+    }
+  }
+  // 行距只能補強判斷，不能單憑位置刪字。
+  const freq=new Map(), points=[...signals].sort((a,b)=>a-b);
+  let interval=0, runs=0;
+  for(let n=1;n<points.length;n++){
+    const gap=points[n]-points[n-1];
+    if(gap<4)continue;
+    const value=(freq.get(gap)||0)+1;
+    freq.set(gap,value);
+    if(value>runs){interval=gap;runs=value}
+  }
+  if(runs<3 || runs<(points.length-1)*.45)interval=0;
+  const result=[], occupied=new Map();
+  // 永遠忽略優先，確認過的完整字串其次。同一段不可扣除兩遍。
+  function take(h,hide=false) {
+    let overlap;
+    for(let i=h.i;i<=h.j && !overlap;i++)overlap=occupied.get(i)?.find(x=>h.start<x.end && h.end>x.start);
+    if(overlap && !hide) {
+      if(h.repeat && (!overlap.coverage || h.coverage>overlap.coverage)){
+        overlap.repeat=h.repeat;overlap.coverage=h.coverage;
+      }
+      if(h.odd)overlap.odd=true;
+      if(h.custom)overlap.custom=true;
+      return;
+    }
+    for(let i=h.i;i<=h.j;i++){
+      if(!occupied.has(i))occupied.set(i,[]);
+      occupied.get(i).push(h);
+    }
+    if(!hide)result.push(h);
+  }
+  for(const x of ignored)take(x,true);
+  const exact=candidates.filter(x=>x.custom && x.selected).sort((a,b)=>(b.end-b.start)-(a.end-a.start));
+  for(const x of exact)take(x);
+  for(const x of base)take(x);
+  // 一段文字若同時符合整行異常與局部異常，先保留範圍較小的標記。
+  candidates.sort((a,b)=>Number(!!b.custom)-Number(!!a.custom) || (a.end-a.start)-(b.end-b.start));
+  for(const x of candidates)if(!x.selected)take(x);
+  result.sort((a,b)=>a.start-b.start);
+  result.stats={chapters,interval,runs};
+  return result;
+}
+
+// EPUB：在瀏覽器內解壓，依閱讀順序把各章正文接成一份文字給 scan()，每個段落為一行。
+// 每段文字都記住來自哪個節點，匯出時只刪除勾選的字，再重新打包。未改動的檔案原樣保留。
+const pipe=(data,stream)=>new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer().then(b=>new Uint8Array(b));
+const crcTable=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+function crc32(bytes){let c=-1;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return (c^-1)>>>0}
+function readZip(bytes) {
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength), files=[];
+  let e=bytes.length-22;
+  while(e>=0 && v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error('zip');
+  for(let n=v.getUint16(e+10,true),p=v.getUint32(e+16,true);n>0;n--){
+    if(v.getUint32(p,true)!==0x02014b50)throw Error('zip');
+    const flag=v.getUint16(p+8,true), size=v.getUint32(p+20,true), local=v.getUint32(p+42,true), len=v.getUint16(p+28,true);
+    if(flag&1 || size===0xFFFFFFFF || local===0xFFFFFFFF)throw Error('zip');
+    const raw=bytes.subarray(p+46,p+46+len), at=local+30+v.getUint16(local+26,true)+v.getUint16(local+28,true);
+    files.push({name:new TextDecoder().decode(raw),raw,flag,method:v.getUint16(p+10,true),time:v.getUint32(p+12,true),
+      crc:v.getUint32(p+16,true),full:v.getUint32(p+24,true),data:bytes.subarray(at,at+size)});
+    p+=46+len+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return files;
+}
+function writeZip(files) {
+  const parts=[], dir=[];
+  let offset=0;
+  for(const f of files){
+    const local=new Uint8Array(30+f.raw.length), central=new Uint8Array(46+f.raw.length);
+    const l=new DataView(local.buffer), c=new DataView(central.buffer), flag=f.flag&~8;
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,flag,true);l.setUint16(8,f.method,true);
+    l.setUint32(10,f.time,true);l.setUint32(14,f.crc,true);l.setUint32(18,f.data.length,true);l.setUint32(22,f.full,true);l.setUint16(26,f.raw.length,true);
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,flag,true);c.setUint16(10,f.method,true);
+    c.setUint32(12,f.time,true);c.setUint32(16,f.crc,true);c.setUint32(20,f.data.length,true);c.setUint32(24,f.full,true);c.setUint16(28,f.raw.length,true);c.setUint32(42,offset,true);
+    local.set(f.raw,30);central.set(f.raw,46);
+    parts.push(local,f.data);dir.push(central);
+    offset+=local.length+f.data.length;
+  }
+  const end=new Uint8Array(22), v=new DataView(end.buffer);
+  v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);
+  v.setUint32(12,dir.reduce((n,d)=>n+d.length,0),true);v.setUint32(16,offset,true);
+  return new Blob([...parts,...dir,end],{type:'application/epub+zip'});
+}
+function decode(bytes) {
+  const label=new TextDecoder().decode(bytes.subarray(0,200)).match(/^\s*<\?xml[^>]*encoding\s*=\s*["']([^"']+)/)?.[1];
+  try {return new TextDecoder(label||'utf-8').decode(bytes)}
+  catch {return new TextDecoder().decode(bytes)}
+}
+const named=new Map();
+function entity(m,name) {
+  if(/^(?:amp|lt|gt|quot|apos)$/.test(name))return m;
+  if(!named.has(m))named.set(m,new DOMParser().parseFromString(m,'text/html').body.textContent);
+  const c=named.get(m);
+  return c===m?m:[...c].map(x=>'&#'+x.codePointAt(0)+';').join('');
+}
+// 不少 EPUB 用了 &nbsp; 之類的 HTML 實體，XML 解析失敗時先換成數字參照再試。
+function page(src) {
+  const parse=s=>{const d=new DOMParser().parseFromString(s,'application/xhtml+xml');return d.getElementsByTagName('parsererror').length?null:d};
+  return parse(src) || parse(src.replace(/&([a-z][a-z\d]*);/gi,entity));
+}
+function resolve(dir,href) {
+  let path=href.replace(/[#?].*/,'');
+  try {path=decodeURIComponent(path)} catch {}
+  const out=[];
+  for(const part of (dir+path).split('/'))
+    if(part==='..')out.pop();else if(part && part!=='.')out.push(part);
+  return out.join('/');
+}
+const blocks=new Set('address article aside blockquote body dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table td th tr ul'.split(' '));
+function extract(docs) {
+  const parts=[], segs=[];
+  let length=0, last='\n';
+  const put=s=>{parts.push(s);length+=s.length;last=s.at(-1)};
+  const line=()=>{if(last!=='\n')put('\n')};
+  function walk(node) {
+    for(let n=node.firstChild;n;n=n.nextSibling){
+      if(n.nodeType===3 || n.nodeType===4){
+        // 跳過標籤之間的縮排換行。其餘換行改成空格，字數不變，位置才能對回節點。
+        if(!n.data || (/[\r\n]/.test(n.data) && !n.data.trim()))continue;
+        segs.push({node:n,from:length,to:length+n.data.length});
+        put(n.data.replace(/[\r\n\t]/g,' '));
+      }else if(n.nodeType===1 && !/^(?:script|style|head)$/i.test(n.localName)){
+        if(/^br$/i.test(n.localName)){segs.push({node:n,from:length,to:length+1});put('\n');continue}
+        const block=blocks.has(n.localName.toLowerCase());
+        if(block)line();
+        walk(n);
+        if(block)line();
+      }
+    }
+  }
+  for(const doc of docs){walk(doc.getElementsByTagNameNS('*','body')[0]||doc.documentElement);line()}
+  return {text:parts.join(''),segs};
+}
+async function readEpub(bytes) {
+  const files=readZip(bytes), byName=new Map(files.map(f=>[f.name,f]));
+  const read=async name=>{
+    const f=byName.get(name);
+    if(!f || (f.method!==0 && f.method!==8))throw Error('entry');
+    return decode(f.method?await pipe(f.data,new DecompressionStream('deflate-raw')):f.data);
+  };
+  const xml=src=>{
+    const d=new DOMParser().parseFromString(src,'application/xml');
+    if(d.getElementsByTagName('parsererror').length)throw Error('xml');
+    return d;
+  };
+  const root=xml(await read('META-INF/container.xml')).getElementsByTagNameNS('*','rootfile')[0].getAttribute('full-path');
+  const opf=xml(await read(root)), dir=root.replace(/[^/]*$/,'');
+  const items=new Map([...opf.getElementsByTagNameNS('*','item')].map(x=>[x.getAttribute('id'),x]));
+  const chapters=[], docs=[];
+  let skipped=0;
+  for(const ref of opf.getElementsByTagNameNS('*','itemref')){
+    const item=items.get(ref.getAttribute('idref'));
+    if(!item || !/html/.test(item.getAttribute('media-type')))continue;
+    const name=resolve(dir,item.getAttribute('href')||'');
+    if(!byName.has(name) || chapters.some(c=>c.name===name))continue;
+    const src=await read(name), doc=page(src);
+    if(doc){chapters.push({name,src});docs.push(doc)}else skipped++;
+  }
+  if(!chapters.length)throw Error('empty');
+  return {files,chapters,skipped,text:extract(docs).text};
+}
+function prune(el) {
+  while(el?.nodeType===1 && !/^(?:body|html)$/i.test(el.localName) && !el.hasAttribute('id') &&
+      !el.textContent.trim() && !el.querySelector('img,image,svg,video,audio,object,embed,iframe,math,hr')){
+    const up=el.parentNode;
+    el.remove();el=up;
+  }
+}
+async function cleanEpub() {
+  // 每次匯出都重新解析，讓匯出前改了勾選也不會疊加刪除。
+  const docs=epub.chapters.map(c=>page(c.src)), {segs}=extract(docs);
+  const chosen=hits.filter(h=>h.selected), cuts=new Map(), changed=new Set();
+  let k=0;
+  for(const s of segs){
+    while(k<chosen.length && chosen[k].end<=s.from)k++;
+    for(let x=k;x<chosen.length && chosen[x].start<s.to;x++){
+      if(!cuts.has(s.node))cuts.set(s.node,[]);
+      cuts.get(s.node).push([Math.max(s.from,chosen[x].start)-s.from,Math.min(s.to,chosen[x].end)-s.from]);
+    }
+  }
+  for(const [node,list] of cuts){
+    const parent=node.parentNode;
+    changed.add(node.ownerDocument);
+    if(node.nodeType===3 || node.nodeType===4){
+      for(const [a,b] of list.reverse())node.deleteData(a,b-a);
+      if(node.data.trim())continue;
+    }
+    node.remove();
+    prune(parent);
+  }
+  const out=new Map();
+  epub.chapters.forEach((c,i)=>{
+    if(!changed.has(docs[i]))return;
+    const head=c.src.match(/^\s*(<\?xml[^?]*\?>)/)?.[1].replace(/encoding\s*=\s*["'][^"']*["']/i,'encoding="utf-8"');
+    // Chrome 會自帶原本的 XML 宣告，Firefox 不會。統一換成 UTF-8 宣告。
+    const body=new XMLSerializer().serializeToString(docs[i]).replace(/^<\?xml[^?]*\?>\s*/,'');
+    out.set(c.name,(head?head+'\n':'')+body);
+  });
+  const files=[];
+  for(const f of epub.files){
+    if(!out.has(f.name)){files.push(f);continue}
+    const body=new TextEncoder().encode(out.get(f.name));
+    files.push({...f,method:8,crc:crc32(body),full:body.length,data:await pipe(body,new CompressionStream('deflate-raw'))});
+  }
+  // EPUB 規定 mimetype 必須是第一個檔案。
+  files.sort((a,b)=>(b.name==='mimetype')-(a.name==='mimetype'));
+  return writeZip(files);
+}
+
+const $=id=>document.getElementById(id);
+const kinds={all:'全部',ad:'建議清除',check:'待確認',info:'書訊與連結',repeat:'跨章重複',odd:'異常文字',custom:'自訂命中'};
+const hints={
+  all:'只移除已勾選的劃線文字。黃色標記會保留。',
+  ad:'已預先勾選。取消勾選就能保留原文。',
+  check:'新發現的片段可能是正文或人名，請核對後再勾選。',
+  info:'可能是作者公告、原作網址或聯絡方式，預設保留。',
+  repeat:'同一片段出現在至少三章。只因重複而標出的文字會保留。',
+  odd:'含變形群號、密集符號或異常數字。間隔規律只供核對。',
+  custom:'已勾選完整相符的文字及你在本書確認的變體。取消勾選即可還原。'
+};
+const confirmed=new Set();
+let source=null, text='', bom=false, hits=[], filter='all', visible=[], group='', encodingLabel='', epub=null;
+const unit=()=>epub?'段':'行';
+function el(tag,cls='',value='') {
+  const n=document.createElement(tag);
+  n.className=cls; n.textContent=value;
+  return n;
+}
+function update() {
+  const n=hits.filter(h=>h.selected).length;
+  $('summary').textContent='已選 '+n+' / '+hits.length+' 處';
+  $('status').textContent=n?(epub?'將另存清理後的 EPUB 副本，原檔不變。':'將另存 UTF-8 副本，原檔不變。'):'未選取任何項目，匯出時會保留全文。';
+  $('batch').textContent=visible.every(h=>h.selected)?'取消此類勾選':'勾選此類全部';
+  $('batch').hidden=filter==='all'||!visible.length;
+  $('restore').hidden=!hits.length;
+}
+function matches(h,k){
+  return k==='all'||h.kind===k||Boolean(h[k]);
+}
+function showFilter(k){
+  filter=k;group='';render();window.scrollTo(0,0);
+}
+function render() {
+  const list=$('list');
+  list.replaceChildren();
+  const {chapters,interval}=hits.stats;
+  const total=hits.filter(h=>h.kind==='check').length;
+  $('meta').textContent=encodingLabel+'　·　'+(chapters?'辨識到 '+chapters+' 個章名':'未辨識到章名')+'　·　'+total+' 處待確認'+(interval?'　·　異常片段常相隔 '+interval+' 行':'');
+  $('filters').replaceChildren();
+  for (const [k,name] of Object.entries(kinds)) {
+    const count=hits.filter(h=>matches(h,k)).length;
+    if(k==='custom' && !count && filter!==k)continue;
+    const b=el('button','',name);
+    b.append(el('b','',count));
+    b.setAttribute('aria-pressed',k===filter);
+    b.onclick=()=>showFilter(k);
+    $('filters').append(b);
+  }
+  $('groupLine').hidden=filter!=='repeat';
+  $('group').replaceChildren();
+  if(filter==='repeat'){
+    const groups=new Map();
+    for (const h of hits)if(h.repeat && !groups.has(h.repeat))groups.set(h.repeat,h);
+    $('group').add(new Option('全部重複片段（'+groups.size+' 組）',''));
+    for(const h of [...groups.values()].sort((a,b)=>b.coverage-a.coverage)){
+      const label=text.slice(h.start,h.end).trim().slice(0,28);
+      $('group').add(new Option(label+'　·　'+h.coverage+' 章',h.repeat));
+    }
+    if(!groups.has(group))group='';
+    $('group').value=group;
+    $('group').onchange=e=>{group=e.target.value;render();window.scrollTo(0,0)};
+  }
+  $('hint').textContent=hints[filter];
+  visible=hits.filter(h=>matches(h,filter)&&(!group||h.repeat===group));
+  const result=document.createDocumentFragment();
+  if (!visible.length) {
+    const box=el('div','msg');
+    box.append(el('strong','',hits.length?'這一類沒有結果':'沒有找到符合規則的廣告'),
+      el('p','quiet',hits.length?'切換到其他分類查看。':'書稿保持原樣。遇到新的變形寫法，仍有可能漏報。'));
+    result.append(box);
+  }
+  for(const h of visible) {
+    const row=el('div',h.selected?'hit chosen':'hit'), check=el('input');
+    check.type='checkbox'; check.checked=h.selected;
+    check.setAttribute('aria-label','移除第 '+(h.i+1)+' '+unit()+'標記文字');
+    check.onchange=()=>{h.selected=check.checked;row.classList.toggle('chosen',h.selected);update()};
+    const location=el('div','location');
+    location.append(el('span','tag '+h.kind,kinds[h.kind]),el('div','place','第 '+(h.i+1)+(h.j===h.i?'':'–'+(h.j+1))+' '+unit()));
+    const info=el('div'), quote=el('div','quote');
+    // 只顯示原文，不解析書中可能出現的 HTML。
+    const left=text.slice(Math.max(0,h.start-72),h.start).split(/[\r\n]/).pop();
+    const right=text.slice(h.end,h.end+72).split(/[\r\n]/)[0];
+    const whole=!left.trim() && (h.end===text.length || /[\r\n]/.test(text[h.end-1]));
+    const label=whole?(h.i===h.j?'整'+unit():'連續 '+(h.j-h.i+1)+' '+unit()):'局部';
+    info.append(el('div','reason',label+' · '+h.reason));
+    if(h.repeat)info.firstChild.append(' ',el('span','proof','重複於 '+h.coverage+' 章'));
+    if(h.custom && !h.reason.startsWith('個人'))info.firstChild.append(' ',el('span','proof','符合個人規則'));
+    quote.append((left.length===72?'…':'')+left,el('mark','',text.slice(h.start,h.end).replace(/\r?\n$|\r$/,'')));
+    if(!whole) quote.append(right+(right.length===72?'…':''));
+    const edit=el('button','ruleFrom','設為規則');
+    edit.onclick=()=>{
+      const sel=window.getSelection();
+      const selected=sel && quote.contains(sel.anchorNode) && quote.contains(sel.focusNode) && sel.toString().trim();
+      const value=selected||text.slice(h.start,h.end).trim();
+      openRules(value.includes('\n')?'':value,value.includes('\n'),h);
+    };
+    location.append(edit);
+    row.onclick=e=>{
+      if(!e.target.closest('button,input') && !window.getSelection().toString())check.click();
+    };
+    info.append(quote);row.append(check,location,info);result.append(row);
+  }
+  list.append(result);
+  update();
+}
+$('restore').onclick=()=>{for(const h of hits) h.selected=h.kind==='ad';render()};
+$('batch').onclick=()=>{
+  const select=!visible.every(h=>h.selected);
+  for(const h of visible) h.selected=select;
+  render();
+};
+function notice(message,enc=false) {
+  $('notice').hidden=!message;
+  $('warning').textContent=message;
+  $('encoding').hidden=!enc;
+}
+async function openFile(file,encoding='utf-8') {
+  if(!file || !$('review').hidden) return;
+  const isEpub=/\.epub$/i.test(file.name);
+  if(!isEpub && !/\.txt$/i.test(file.name)) return notice('請選擇副檔名為 .txt 或 .epub 的檔案。');
+  source=file;
+  notice('正在讀取及掃描…');
+  let bytes;
+  try {bytes=new Uint8Array(await file.arrayBuffer())}
+  catch {return notice('讀不到檔案。請先確認它已下載到這部裝置。')}
+  if(file!==source) return;
+  if(bytes[0]===255 && bytes[1]===254) encoding='utf-16le';
+  if(bytes[0]===254 && bytes[1]===255) encoding='utf-16be';
+  bom=encoding==='utf-8' && bytes[0]===239 && bytes[1]===187 && bytes[2]===191;
+  epub=null;
+  if(isEpub){
+    let book;
+    try {book=await readEpub(bytes)}
+    catch {return notice('無法讀取這份 EPUB。它可能有 DRM 加密或已損壞，也可能是瀏覽器版本太舊。')}
+    if(file!==source) return;
+    epub=book; text=book.text;
+  }
+  else try {text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}
+  catch {
+    $('encoding').value='';
+    return notice('無法以 '+encoding.toUpperCase()+' 讀取。請選擇原檔編碼，或另存 UTF-8 後再試。',true);
+  }
+  if(!text.trim()) return notice('檔案是空白的，請選擇有內容的 TXT。');
+  if(text.includes('\0')) return notice('檔案含有非文字資料，請先另存為 UTF-8 純文字。');
+  hits=scan(text,rules);
+  $('name').textContent=file.name;
+  encodingLabel=(epub?'EPUB　·　'+epub.chapters.length+' 個內容檔':encoding.toUpperCase())+'　·　'+text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit();
+  $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
+  filter='all';group='';render();notice(epub?.skipped?epub.skipped+' 個內容檔無法解析，已原樣保留，沒有掃描。':'');
+  $('start').hidden=true; $('review').hidden=false;
+  window.scrollTo(0,0);
+}
+$('choose').onclick=()=>$('source').click();
+$('source').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+$('encoding').onchange=e=>{if(e.target.value)openFile(source,e.target.value)};
+document.ondragover=e=>{e.preventDefault();$('target').classList.add('over')};
+document.ondragleave=e=>{if(!e.relatedTarget)$('target').classList.remove('over')};
+document.ondrop=e=>{
+  e.preventDefault();$('target').classList.remove('over');
+  if($('ruleBox').open)return;
+  if(!$('review').hidden) return notice('請先關閉目前書稿，再載入另一份。');
+  if(e.dataTransfer.files.length!==1)return notice('請一次選擇一份 TXT 或 EPUB。');
+  openFile(e.dataTransfer.files[0]);
+};
+$('reset').onclick=()=>{
+  confirmed.clear();
+  source=null; text=''; hits=[]; visible=[]; bom=false; epub=null;
+  $('list').replaceChildren(); $('name').textContent=''; $('meta').textContent='';
+  $('group').replaceChildren();group='';
+  $('review').hidden=true; $('start').hidden=false;notice('');$('choose').focus();
+};
+// 發佈在 claude.ai 時頁面不能自行下載，改用平台的下載功能。直接開啟 HTML 時照舊。
+const saver=Promise.resolve(window.claude?.use?.('downloads')).catch(()=>null);
+async function download(blob,name) {
+  const host=await saver;
+  if(host)return host.save({filename:name,data:blob});
+  if(window.claude)throw {code:'unavailable'};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=name;
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('save').onclick=async()=>{
+  $('save').disabled=true;
+  try {
+    if(epub){
+      $('status').textContent='正在打包 EPUB…';
+      await download(await cleanEpub(),source.name.replace(/\.epub$/i,'')+'（已清理）.epub');
+    }else{
+      const blob=new Blob([bom?'\uFEFF':'',clean(text,hits)],{type:'text/plain;charset=utf-8'});
+      await download(blob,source.name.replace(/\.txt$/i,'')+'（已清理）.txt');
+    }
+    $('status').textContent='已請瀏覽器下載，請查看下載項目。';
+  }
+  catch(e) {$('status').textContent=e?.code==='declined'?'已取消下載。':e?.code==='unavailable'?'這裡無法下載檔案，請改用離線 HTML 版本。':'匯出失敗，原檔沒有改動。'}
+  $('save').disabled=false;
+};
+
+const keyName='txt-ad-scan.personal.v1';
+const modes={ad:'廣告',similar:'廣告及變體',ignore:'永遠忽略'};
+let rules=[], storageOK=true;
+function readRules(json) {
+  const data=JSON.parse(json);
+  if(data?.version!==1 || !Array.isArray(data.rules))throw Error();
+  return data.rules.map(r=>{
+    if(!r || !Object.hasOwn(modes,r.mode) || typeof r.mode!=='string' ||
+      typeof r.value!=='string' || !r.value.trim() || /[\r\n]/.test(r.value))throw Error();
+    return {mode:r.mode,value:r.value.trim()};
+  });
+}
+try {
+  const data=localStorage.getItem(keyName);
+  if(data)rules=readRules(data);
+} catch {storageOK=false}
+function feedback(msg,error=false){
+  $('feedback').textContent=msg;
+  $('feedback').classList.toggle('error',error);
+}
+function library(){
+  $('ruleCount').textContent=rules.length;
+  $('libraryTitle').textContent='個人規則庫（'+rules.length+'）';
+  $('exportRules').disabled=!rules.length;
+  $('storeState').classList.toggle('error',!storageOK);
+  $('storeState').textContent=storageOK?
+    '只在這個瀏覽器儲存你加入的規則，不儲存書稿。換瀏覽器、移動 HTML 或清除瀏覽資料前，請先匯出 JSON 備份。':
+    '無法讀寫瀏覽器儲存空間。目前規則只在這次開啟時有效，請匯出 JSON 備份。';
+  const saved=$('saved');
+  saved.replaceChildren();
+  if(!rules.length)saved.append(el('p','quiet','還沒有規則。可以先從書稿選取文字，或直接輸入。'));
+  rules.forEach((rule,i)=>{
+    const row=el('div','savedRule'), edit=el('button','name',rule.value), del=el('button','remove','移除');
+    edit.onclick=()=>{setEntry(rule.value,rule.mode==='similar');$('ruleBox').scrollTop=0;$('pattern').focus()};
+    del.onclick=()=>{
+      confirmed.delete(rule.value);
+      rules.splice(i,1);saveRules();feedback('已移除規則。');
+      if($('pattern').value===rule.value)setEntry('');
+    };
+    row.append(el('span','tag '+rule.mode,modes[rule.mode]),edit,del);
+    saved.append(row);
+  });
+}
+function serialize(){return JSON.stringify({version:1,rules},null,2)}
+function saveRules(apply='') {
+  try {
+    if(rules.length)localStorage.setItem(keyName,serialize());else localStorage.removeItem(keyName);
+    storageOK=true;
+  }catch{storageOK=false}
+  library();
+  if($('review').hidden)return;
+  const before=new Map(hits.map(h=>[h.start+':'+h.end,h]));
+  // 只在目前書稿套用已確認的變體，不把這項選擇寫入規則備份。
+  hits=scan(text,rules.map(r=>confirmed.has(r.value)?{...r,confirmed:true}:r));
+  for(const h of hits) {
+    const old=before.get(h.start+':'+h.end);
+    if(old && h.rule!==apply && old.kind===h.kind && !!old.custom===!!h.custom)h.selected=old.selected;
+  }
+  if(!hits.some(h=>matches(h,filter)))filter='all';
+  render();
+  if(!$('picker').hidden && $('ruleBox').open)refreshPicker(false);
+}
+function setEntry(value,similar=false){
+  $('pattern').value=value;
+  $('variants').checked=similar;
+  $('examples').replaceChildren();
+  feedback('');
+}
+let bookView='', sections=[], showingOriginal=false;
+function showChapter(i) {
+  const area=$('original');
+  $('chapter').selectedIndex=i;
+  $('prevChapter').disabled=i<=1;
+  $('nextChapter').disabled=i===sections.length-1;
+  area.value=i?bookView.slice(sections[i].start,sections[i+1]?.start):bookView;
+  area.setSelectionRange(0,0);
+  area.scrollTop=0;
+}
+function refreshPicker(raw) {
+  const menu=$('chapter'), area=$('original');
+  let index=menu.selectedIndex;
+  const top=area.scrollTop, hadIntro=sections[1]?.title==='書前內容';
+  showingOriginal=raw;
+  // 分章只用於瀏覽。清理與匯出永遠使用全書原始位置。
+  bookView=(raw?text:clean(text,hits)).replace(/\r\n?/g,'\n');
+  sections=chapterIndex(bookView);
+  // 書前若全是廣告，切換原文時仍要停在同一章。
+  if(index>0 && hadIntro!==(sections[1]?.title==='書前內容'))
+    index=hadIntro?Math.max(1,index-1):index+1;
+  menu.replaceChildren(...sections.map(s=>new Option(s.title)));
+  const chunks=sections[1]?.chunk, count=sections.length-1-Number(sections[1]?.title==='書前內容');
+  menu.disabled=!count;
+  $('chapterNote').textContent=!count?'未辨識到章名，顯示全文。':
+    chunks?'未辨識到章名，依段落分為 '+count+' 段瀏覽。':'共 '+count+' 章';
+  $('prevChapter').textContent=chunks?'上一段':'上一章';
+  $('nextChapter').textContent=chunks?'下一段':'下一章';
+  $('viewTitle').textContent=raw?'未清理原文':'清理預覽 · 全書已清除 '+hits.filter(h=>h.selected).length+' 處';
+  $('toggleOriginal').textContent=raw?'返回清理預覽':'查看原文';
+  showChapter(Math.min(index<0?1:index,sections.length-1));
+  if(index>=0)area.scrollTop=top;
+}
+$('chapter').onchange=e=>showChapter(e.target.selectedIndex);
+$('prevChapter').onclick=()=>showChapter($('chapter').selectedIndex-1);
+$('nextChapter').onclick=()=>showChapter($('chapter').selectedIndex+1);
+$('toggleOriginal').onclick=()=>{refreshPicker(!showingOriginal);feedback('')};
+function selectMatch(start,length) {
+  const area=$('original');
+  if($('chapter').selectedIndex){
+    const i=sections.findLastIndex(s=>s.start<=start);
+    if(i!==$('chapter').selectedIndex)showChapter(i);
+    start-=sections[i].start;
+  }
+  area.focus();
+  area.setSelectionRange(start,start+length);
+  scrollToMatch(start);
+}
+function openRules(value='',pick=false,hit=null) {
+  const box=$('ruleBox');
+  $('dialogTitle').textContent=pick?'原文檢視與清理':'個人規則';
+  setEntry(value,rules.some(r=>r.value===value && r.mode==='similar'));
+  $('picker').hidden=!pick;
+  $('similar').disabled=$('review').hidden;
+  $('variantHint').textContent=pick?
+    '加入規則時，一併清除本書所有相似變體。其他書的變體仍列入「待確認」。':
+    '也找出相似寫法，列入「待確認」。比對時會處理分隔符號、常見異體字和數字變化。';
+  $('findText').value='';
+  box.showModal();box.scrollTop=0;
+  if(pick){
+    refreshPicker(!!hit);
+    if(hit)selectMatch(text.slice(0,hit.start).replace(/\r\n/g,'\n').length,0);
+    else $('original').focus();
+  }else $('pattern').focus();
+}
+$('rulesOpen').onclick=()=>openRules();
+$('chooseText').onclick=()=>openRules('',true);
+$('finish').onclick=()=>$('ruleBox').close();
+$('ruleBox').onclose=()=>{
+  bookView=''; sections=[];$('chapter').replaceChildren();
+  $('original').value='';$('findText').value='';setEntry('');
+};
+$('clearEntry').onclick=()=>{setEntry('');$('pattern').focus()};
+$('pattern').oninput=()=>{$('examples').replaceChildren();feedback('')};
+function scrollToMatch(pos) {
+  const area=$('original');
+  const probe=area.cloneNode(false);
+  probe.removeAttribute('id');
+  probe.style.cssText='position:absolute;left:0;top:0;visibility:hidden;height:1px;overflow:hidden;font-size:16px;line-height:1.85;width:'+area.offsetWidth+'px';
+  area.after(probe);
+  probe.value=area.value.slice(0,pos)+'|';
+  area.scrollTop=Math.max(0,probe.scrollHeight-area.clientHeight/2);
+  probe.remove();
+}
+$('findNext').onclick=()=>{
+  const area=$('original'), query=$('findText').value;
+  if(!query)return $('findText').focus();
+  let start=bookView.indexOf(query,sections[$('chapter').selectedIndex].start+area.selectionEnd);
+  if(start<0)start=bookView.indexOf(query);
+  if(start<0)return feedback('找不到這段文字。',true);
+  feedback('');
+  selectMatch(start,query.length);
+};
+$('findText').onkeydown=e=>{if(e.key==='Enter' && !e.isComposing)$('findNext').click()};
+$('useText').onclick=()=>{
+  const area=$('original'), value=area.value.slice(area.selectionStart,area.selectionEnd).trim();
+  if(!value || /[\r\n]/.test(value))return feedback('請選取同一行內的廣告文字。',true);
+  setEntry(value);$('pattern').focus();
+};
+$('similar').onclick=()=>{
+  const value=$('pattern').value.trim();
+  if(!value)return feedback('請先輸入或選取廣告文字。',true);
+  const rule=prepare({mode:'similar',value});
+  if(rule.target.length<2)return feedback('請用至少兩個文字或數字搜尋變體。',true);
+  $('variants').checked=true;
+  const examples=$('examples');
+  examples.replaceChildren();feedback('');
+  let exact=0,similar=0;
+  const preview=[];
+  text.split(/\r\n?|\n/).forEach((row,i)=>{
+    for(const {a,b,exact:same} of matchRule(row,rule)){
+      if(same)exact++;else similar++;
+      if(preview.length>=6 && (same || preview.every(x=>!x.same)))continue;
+      const part=el('div');
+      part.append('第 '+(i+1)+' '+unit()+'　',row.slice(Math.max(0,a-19),a),el('mark','',row.slice(a,b)),row.slice(b,b+19));
+      preview.push({part,same});
+      preview.sort((a,b)=>Number(a.same)-Number(b.same));
+      if(preview.length>6)preview.pop();
+    }
+  });
+  examples.append(el('b','','完全相符 '+exact+' 處，相似變體 '+similar+' 處'+(exact+similar>6?'（節錄 6 處）':'')));
+  for(const item of preview)examples.append(item.part);
+};
+function remember(mode) {
+  const value=$('pattern').value.trim();
+  if(!value)return feedback('請先輸入要儲存的文字。',true);
+  const existing=rules.find(r=>r.value===value);
+  if(existing)existing.mode=mode;else rules.push({mode,value});
+  const pick=!$('picker').hidden;
+  if(pick && mode==='similar')confirmed.add(value);
+  else confirmed.delete(value);
+  saveRules(pick && mode!=='ignore'?value:'');
+  setEntry('');
+  if(pick)$('ruleBox').scrollTop=0;
+  feedback((storageOK?'已儲存':'已暫時套用，請匯出備份')+'「'+modes[mode]+'」規則。'+($('review').hidden?'':'本書已重新掃描。'));
+}
+$('remember').onclick=()=>remember($('variants').checked?'similar':'ad');
+$('protect').onclick=()=>remember('ignore');
+$('exportRules').onclick=()=>download(new Blob([serialize()],{type:'application/json'}),'TXT廣告掃描規則.json').catch(e=>feedback(e?.code==='declined'?'已取消匯出。':'未能匯出規則。',true));
+$('importRules').onclick=()=>$('json').click();
+$('json').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  let batch;
+  try {batch=readRules(await file.text())}
+  catch {return feedback('無法匯入。請使用本工具匯出的規則 JSON，原有規則已保留。',true)}
+  const seen=new Set(rules.map(r=>r.value));
+  const old=rules.length;
+  for(const r of batch)if(!seen.has(r.value)){rules.push(r);seen.add(r.value)}
+  if(rules.length!==old)saveRules();
+  feedback('已新增 '+(rules.length-old)+' 條，略過 '+(batch.length-rules.length+old)+' 條同名規則。');
+};
+library();
+
+</script>
+</body>
+</html>
