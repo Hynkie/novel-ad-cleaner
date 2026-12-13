@@ -382,7 +382,7 @@ function scan(text,rules=[],seed=[]) {
     if (gzh && (gzh[1] || !/^公[众眾][号號]$/.test(gzh[2])) && t.length<=30 && !/[。！？“”「」]/.test(t)) {
       add(i,i,'ad','公眾號宣傳'); continue;
     }
-    // 作者公告及原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。
+    // 原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。作者的求收藏、打賞等書訊屬於正文，不列出。
     const url=t.match(/(?:https?:\/\/|www\.)[a-z0-9\-._~:/?#@!$&'()*+,;=%]+/i);
     if (url && !/[<>"']/u.test(t)) {
       if (/(?:下[载載]自|(?:[备備]用|最新|永久|防[丢丟])(?:地址|[网網]址|域名)|[发發]布[页頁])[^。！？]{0,12}?[:：]?\s*$/.test(t.slice(0,url.index)) &&
@@ -392,8 +392,6 @@ function scan(text,rules=[],seed=[]) {
         add(i,i,'info','網址，可能是書籍來源');
       else add(i,i,'info','文中連結',offset+url.index,offset+url.index+url[0].length);
     }
-    else if (t.length<150 && /(?:赠品|贈品|购买|購買).{0,12}pdf.{0,16}(?:购入|購入)|^剧情章\d+po币|^劇情章\d+po幣|珠珠得到鼓[励勵]|^(?:求收藏|求推荐|求推薦|求月票|[关關]注公[众眾][号號]|打[赏賞]|加群|微信群|qq群)|(?:前往我?|注册|註冊)wb|^[邮郵](?:箱|件)?[：:].+@/.test(t.toLowerCase()))
-      add(i,i,'info','作者書訊或支持邀請');
   }
   // 純數字不直接視為廣告。需與書中有加群提示的號碼相符，並且有明確的句末邊界。
   for (const {i,t,start,offset,number} of unlabelled) {
@@ -540,9 +538,8 @@ function scan(text,rules=[],seed=[]) {
       const s=raw.slice(a,b), L=raw[a-1], R=raw[b];
       // 外文單字（café、ありがとう）不算；只有程式符號時，兩邊都要緊貼漢字。
       if (/^(?:[\p{Script=Latin}'’-]{3,}|\p{Script=Cyrillic}{3,}|\p{Script=Greek}{3,}|\p{Script=Hangul}{2,}|[\p{Script=Hiragana}\p{Script=Katakana}ー]{2,})$/u.test(s)) continue;
-      // 顏文字（(づ╥﹏╥)づ、╮(╯﹏╰)╭）不算：括號裡有符號、沒有漢字和數字，括號外最多幾個符號。
-      const face=s.match(/^[^\p{Script=Han}\p{N}]{0,5}[(（]([^()（）\p{Script=Han}\p{N}]{1,12})[)）][^\p{Script=Han}\p{N}]{0,5}$/u);
-      if (face && /[\p{S}\p{P}]/u.test(face[1])) continue;
+      // 顏文字（(づ╥﹏╥)づ、╮(╯﹏╰)╭）不算。
+      if (!withoutFaces(s)) continue;
       const near = c => c===undefined || hanChar(c) || calm.includes(c);
       if ([...s].some(strange) ? !(near(L) && (near(R) || !raw.slice(b).trim()) && (hanChar(L) || hanChar(R))) : !(hanChar(L) && hanChar(R))) continue;
       // 只隔一個漢字的兩段（ā酊ǜ）合成一處。
@@ -839,6 +836,9 @@ function knownNumbers(t,numbers,whole) {
   return out;
 }
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
+// 顏文字：括號裡有符號、沒有漢字和數字，括號外最多幾個符號（(づ╥﹏╥)づ、~ε?(?>  ? <) з）。不算異常符號。
+const faceShape=/[^\p{Script=Han}\p{N}]{0,5}[(（]([^()（）\p{Script=Han}\p{N}]{1,12})[)）][^\p{Script=Han}\p{N}]{0,5}/gu;
+const withoutFaces=s=>s.replace(faceShape,(m,inner)=>/[\p{S}\p{P}]/u.test(inner)?'':m);
 function analyse(text,rows,base,rules,seed=[]) {
   const candidates=[], groups=new Map(), ignored=[], signals=new Set();
   const starts=new Set(findHeadings(text).map(x=>x.start));
@@ -908,7 +908,7 @@ function analyse(text,rows,base,rules,seed=[]) {
     function inspect(a,b,tagged=false) {
       const bit=t.slice(a,b);
       if(!bit || bit.length>72 || /(?:^|[：:])#[^#]+#(?:[、，,\s]*#[^#]+#)*[…。]*$/.test(bit))return;
-      const symbols=(bit.match(/[◆☆★◇☀〃※§﹫^$#*%+_=<>|~\\/@↔→\uE000-\uF8FF\u200B\u2060\uFEFF]/gu)||[]).length;
+      const symbols=(withoutFaces(bit).match(/[◆☆★◇☀〃※§﹫^$#*%+_=<>|~\\/@↔→\uE000-\uF8FF\u200B\u2060\uFEFF]/gu)||[]).length;
       const count=(bit.match(/[0-9０-９①-⒛❶-➓零〇壹贰貳叁參肆伍陆陸柒捌玖]/gu)||[]).length;
       const noise=(count>=6 && (symbols>=2 || /[①-⒛❶-➓]/u.test(bit))) ||
         (symbols>=3 && (count>0 || (bit.match(/[\p{L}]/gu)||[]).length>=3));
