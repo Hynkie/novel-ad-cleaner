@@ -194,10 +194,10 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
 const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎oOＯОоΟο',
-  '一壹幺衣依医醫妖腰溢Ⅰ➊','二贰貳两兩儿兒洱珥耳而Ⅱ','三叁叄參仨彡散伞傘ⅢՅ氵Зз',
-  '四肆驷駟寺泗似私斯','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋',
-  '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾бБ','七柒妻期砌起启欺凄淒沏漆萋戚➆շ',
-  '八捌岜芭巴吧笆罢罷扒霸叭','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
+  '一壹幺衣依医醫妖腰溢毅Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱ','三叁叄參仨彡散伞傘扇ⅢՅ氵Зз',
+  '四肆驷駟寺泗似私斯','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜',
+  '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏бБ','七柒妻期砌起启欺凄淒沏漆萋戚➆շ',
+  '八捌岜芭巴吧笆罢罷扒霸叭钯','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
 // 文字與數字。ˇ、〻 等修飾字母常被插在廣告字之間，當作符號略過。
 const word = /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]/u;
@@ -252,6 +252,7 @@ function scan(text,rules=[]) {
   const divider = /^[━─◆◇★☆=*—‥-](?:\s?[━─◆◇★☆=*—‥-]){5,}$/;
   const byTeam = /^(?:本[书書文].{0,18}(?:為您|为您|為你|为你)?|.{0,8}(?:推文|更新|[团團]队|[团團]隊).{0,6})整理[。！!]?$/;
   const contact = /^(?:管理q|加?q{1,2}[羣群裙峮]|(?:海棠|popo|读者|讀者)?[羣群裙峮])[号號]?[:：]?[\d０-９①-⒛·.\s\\/-]{6,}$/i;
+  const pageTitle = /\s*<[^<>\r\n]{1,60}PO18\s*(?:臉紅心跳|脸红心跳)/i;
   const extra = /^(?:稳定日更|穩定日更|各种类型.{0,14}需求|各種類型.{0,14}需求|[^。！？，]{0,14}(?:日更|[废廢]文|找文|求更|po文)[^。！？，]{0,14})[，。！!]?$/iu;
   const brand = new Set(), numbers = new Set(), unlabelled = [];
   const at = i => rows[i]?.raw.trim() || '';
@@ -292,6 +293,18 @@ function scan(text,rules=[]) {
   for (let i=0;i<rows.length;i++) {
     const raw=rows[i].raw, t=raw.trim();
     if (!t) continue;
+    // 轉載網頁的章名區（第N章…<書名(作者)PO18 臉紅心跳、来源网址），下面緊接同一個章名時整區刪除。
+    if (heading.test(t)) {
+      let p=i;
+      while (p<i+3 && at(p+1) && !pageTitle.test(at(p))) p++;
+      const m=at(p).match(pageTitle);
+      if (m) {
+        const e=/^来源网址/.test(at(p+1)) ? p+1 : p;
+        let j=e+1;
+        while (j<rows.length && !at(j)) j++;
+        if (at(j)===(p===i ? t.slice(0,m.index).trim() : t)) { add(i,e,'ad','轉載網頁的重複章名'); i=e; continue; }
+      }
+    }
     // 僅合併有分隔線（或位於檔首、空行後）、整理署名及聯絡資訊的宣傳區，不吞掉相鄰的版權或正文。
     const team = divider.test(t) && byTeam.test(at(i+1)) ? i+1 : !at(i-1) && byTeam.test(t) ? i : -1;
     if (team>=0) {
@@ -458,6 +471,55 @@ function scan(text,rules=[]) {
       if (!/[是为為号號码碼话話机機拨撥打至到第共约約有]/.test(raw[m.index-1]) && !/[元块塊人个個次年号號字米克万萬亿億位名张張条條页頁分秒]/.test(raw[m.index+m[0].length]))
         inline(i,m.index,m.index+m[0].length,'check','句中夾著的長號碼');
   });
+  // 轉載群名（鳳閣）：同一個兩字名稱在三處以上、以兩種以上寫法緊接「資源組」時當作浮水印。
+  // 其他地方緊接「整合、製作、推文」等字，或前後都不是文字而至少一邊是空白或符號時，連同包夾的符號一併刪除。
+  const g = '[\\s　.·]?', sentence = /[\p{L}\p{N}，。！？、；：“”「」『』…,!?;:]/u;
+  const toolWord = new RegExp('^(?:[资資]'+g+'源(?:'+g+'[组組群裙])?|整'+g+'[合理]|烝'+g+'哩|[制製]'+g+'作|推'+g+'文|公'+g+'[众眾]'+g+'[号號])');
+  const reach = '(?:公'+g+'[众眾]'+g+'[号號]|[抠摳扣]'+g+'[抠摳扣]|qq|企'+g+'[鹅鵝])';
+  const crews = new Map();
+  const crewName = new RegExp('(\\p{Script=Han})'+g+'(\\p{Script=Han})[^\\p{L}\\r\\n]{0,3}$','u');
+  let last=0;
+  for (const m of text.matchAll(new RegExp('[资資]'+g+'源'+g+'[组組群裙]','g'))) {
+    const k=text.slice(Math.max(last,m.index-8),m.index).match(crewName);
+    if (!k) continue;
+    const key=k[1]+k[2]; last=m.index+m[0].length;
+    if (!crews.has(key)) crews.set(key,{count:0,forms:new Set()});
+    crews.get(key).count++; crews.get(key).forms.add(k[0]+m[0]);
+  }
+  for (const [key,{count,forms}] of crews) {
+    if (count<3 || forms.size<2) continue;
+    const name=new RegExp(key[0]+'[\\s　]?'+key[1],'g'), before=new RegExp(reach+'$','i'), only=new RegExp('^'+reach+'+$','i');
+    rows.forEach(({raw},i)=>{
+      for (const m of raw.matchAll(name)) {
+        let a=m.index, b=a+m[0].length, tool=false, w;
+        const L=raw[a-1], R=raw[b];
+        while (b<raw.length) {
+          if ((w=raw.slice(b).match(toolWord))) {b+=w[0].length; tool=true}
+          else if (/\p{N}/u.test(raw[b]) || !sentence.test(raw[b])) b++;
+          else break;
+        }
+        // 緊接的號碼（貳呜 尔陸贰凌铃菱钯）也一併刪除。
+        const run=digitRuns(raw.slice(b))[0];
+        if (tool && run?.at[0]===0 && run.s.length>=6) {
+          b+=run.at.at(-1)+1;
+          while (b<raw.length && !sentence.test(raw[b])) b++;
+        }
+        const soft = c => c!==undefined && !sentence.test(c);
+        if (!tool && (word.test(L||'') || word.test(R||'') || !soft(L) && !soft(R))) continue;
+        while (a>0) {
+          if ((w=raw.slice(0,a).match(before))) a-=w[0].length;
+          else if (!sentence.test(raw[a-1])) a--;
+          else break;
+        }
+        const rest=(raw.slice(0,a)+raw.slice(b)).replace(/[^\p{L}\p{N}]/gu,'');
+        if (!rest || only.test(rest)) {a=0;b=raw.length}
+        // 緊貼已標出的加群廣告（凤阁2资源裙…）時併入那一處。
+        const s=rows[i].start+a, e=rows[i].start+b, next=(lined.get(i)||[]).find(h=>h.kind==='ad' && h.j===i && h.start<=e && h.end>=s);
+        if (next) {next.start=Math.min(next.start,s); next.end=Math.max(next.end,e)}
+        else inline(i,a,b,'ad','轉載群名浮水印');
+      }
+    });
+  }
   // 後備：中文句子裡夾著外文字母、變音符號、圈號、其他文字的數字或程式符號，多半是未知寫法的水印。只列待確認。
   const strange = c => !/[\x00-\x7f\p{Script=Han}\p{Script=Bopomofo}\p{Nl}Ａ-Ｚａ-ｚ０-９¹²³⁰-⁹₀-₉¼½¾⅐-⅞]/u.test(c) &&
     /[\p{L}\p{M}\p{Nd}\p{No}\p{Sk}\u2460-\u24ff\u3200-\u32ff\u{1F100}-\u{1F1E5}〃〝〞〟﹤﹥﹡‣¤¦¬¯＄＾｜＼｛｝＜＞＿＝｀]/u.test(c);
@@ -691,9 +753,10 @@ function learn(rules) {
     for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
   return found;
 }
-const lead=/(?:(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內]?(?=求[文雯纹]|催更)|求[文雯纹]|催更|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來加进進]入?)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙峮]|qun)?[号號]?$/i;
+const pitch=/看[书書]|[肉rou]+文|吃肉|日更|追[文更新]|找文|企[鹅鵝]|福利|[群羣裙峮郡]|扣扣|qq|qun|整理|[制製]作|[资資]源|来撩|[书書]屋/i;
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
 // 完全相符，或只多插了一個重複數字（7105588590 → 710588590）。
 function places(s,num) {
@@ -724,13 +787,14 @@ function knownNumbers(t,numbers,whole) {
       const n=s.match(trail);
       if(n?.[0])b=at[n[0].length-1]+1;
       while(a>0 && edge.test(t[a-1]))a--;
-      const gap=t.slice(0,a).match(/[\s.?？′`]*$/)[0];
+      const gap=t.slice(0,a).match(/[\s.?？′`\p{N}]*$/u)[0];
       if(gap && (gap.length===a || /[。！？!?…”」』~～]/.test(t[a-gap.length-1])))a-=gap.length;
       while(b<t.length && (edge.test(t[b]) || /[!?]/.test(t[b])))b++;
-      // 前後只剩符號時刪到段首或段尾。整段沒有句子標點（例如書末宣傳）時整段刪除。
-      if(plain.test(t.slice(b)))b=t.length;
+      // 前後只剩符號時刪到段首或段尾。段尾只剩另一串諧音號碼（貳呜 尔陸贰凌铃菱钯）時也一併刪除。
+      const after=digitRuns(t.slice(b));
+      if(plain.test(t.slice(b)) || after.length===1 && after[0].s.length>=6 &&
+        plain.test(t.slice(b,b+after[0].at[0])) && plain.test(t.slice(b+after[0].at.at(-1)+1)))b=t.length;
       if(plain.test(t.slice(0,a)))a=0;
-      if(whole && t.length<=80 && !/[。！？!?…“”「」『』]/.test(t.slice(0,a)+t.slice(b))){a=0;b=t.length}
       found.push([a,b,num]);
     }
   found.sort((x,y)=>x[0]-y[0]);
@@ -740,6 +804,13 @@ function knownNumbers(t,numbers,whole) {
     if(last && (f[0]<=last[1] || plain.test(t.slice(last[1],f[0]))))last[1]=Math.max(last[1],f[1]);
     else out.push(f);
   }
+  // 號碼以外沒有句子標點，剩下的字又很少（沒有逗號）或是加群用語（書末宣傳）時整段刪除。
+  if(whole && out.length && t.length<=80){
+    const rest=out.reduce((r,f,k)=>r+t.slice(f[1],out[k+1]?.[0]),t.slice(0,out[0][0])), left=rest.replace(/[^\p{L}]/gu,'');
+    if(!/[。！？!?…“”「」『』—]/.test(rest) && (pitch.test(left) || left.length<=4 && !/[，,；;]/.test(rest)))return [[0,t.length,out[0][2]]];
+  }
+  // 「ps:號碼,」之後的逗號也刪除，不留下「ps:,」。
+  for(const f of out)if(/[:：]\s*$/.test(t.slice(0,f[0])) && /^[,，]/.test(t.slice(f[1])))f[1]++;
   return out;
 }
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
@@ -750,20 +821,24 @@ function analyse(text,rows,base,rules) {
   const byLine=new Map(base.map(h=>[h.i,h]));
   const compiled=rules.filter(r=>r.value).map(prepare), mine=learn(compiled), numbers=new Set(mine), known=[];
   // 本書內已確定的廣告也提供號碼，同一號碼的其他寫法一併標出。
+  // 號碼後緊接的諧音字（起、就、两）多半是正文，不算進號碼。
+  const bare=(piece,run)=>{
+    let n=run.s.length;
+    while(n>8 && /[\u3400-\u9fff]/.test(piece[run.at[n-1]]) && !/[零〇一二三四五六七八九壹贰貳叁參肆伍陆陸柒捌玖]/.test(piece[run.at[n-1]]))n--;
+    return n;
+  };
   for(const h of base)if(h.kind==='ad')
     for(const piece of text.slice(h.start,h.end).split(/[、，,;；/\r\n]|\s{2,}/))
-      for(const run of digitRuns(piece))if(run.s.length>=8 && run.s.length<=12)numbers.add(run.s);
+      for(const run of digitRuns(piece)){const n=bare(piece,run); if(n>=8 && n<=12)numbers.add(run.s.slice(0,n))}
   // 緊接「Q群」等加群字眼的號碼也算，即使夾在正文段落裡。
-  for(const {raw} of rows)if(/[群羣裙峮qｑ扣叩寇]/i.test(raw))
+  for(const {raw} of rows)if(/[群羣裙峮郡qｑ扣叩寇]/i.test(raw))
     for(const piece of raw.split(/[、，,;；/]|\s{2,}/))
       for(const run of digitRuns(piece)){
-        // 號碼後緊接的諧音字（起、就、吧）多半是正文，不算進號碼。
-        let n=run.s.length;
-        while(n>8 && /[\u3400-\u9fff]/.test(piece[run.at[n-1]]) && !/[零〇一二三四五六七八九壹贰貳叁參肆伍陆陸柒捌玖]/.test(piece[run.at[n-1]]))n--;
+        const n=bare(piece,run);
         if(n<8 || n>12)continue;
         let s='';
         for(let k=run.at[0]-1;k>=0 && s.length<24 && !stop.test(piece[k]);k--)if(word.test(piece[k]))s=piece[k]+s;
-        if(/[群羣裙峮q扣叩寇]|管理/i.test(s.match(lead)?.[0]||''))numbers.add(run.s.slice(0,n));
+        if(/[群羣裙峮郡q扣叩寇]|管理/i.test(s.match(lead)?.[0]||''))numbers.add(run.s.slice(0,n));
       }
   // 同一串 8 至 12 位數字在三段以上出現、寫法至少兩種，且有圈號或諧音字等變形時，視為穿插在正文的號碼。
   const seen=new Map(), repeated=new Set();
@@ -776,10 +851,10 @@ function analyse(text,rows,base,rules) {
       x.lines.add(i);x.forms.add(form);
     }
   });
-  for(const [num,x] of seen)
-    if(!numbers.has(num) && x.lines.size>=3 && x.forms.size>=2 && [...x.forms].some(f=>/[^0-9０-９\s\p{P}\p{S}]/u.test(f))){
-      numbers.add(num);repeated.add(num);
-    }
+  const fresh=[...seen].filter(([num,x])=>!numbers.has(num) && new Set(num).size>=3 && x.lines.size>=3 && x.forms.size>=2 &&
+    [...x.forms].some(f=>/[^0-9０-９\s\p{P}\p{S}]/u.test(f))).map(([num])=>num);
+  // 已知號碼加上緊貼的諧音字（618056767 就）不另算一個號碼。
+  for(const num of fresh)if(![...numbers,...fresh].some(n=>n!==num && num.includes(n))){numbers.add(num);repeated.add(num)}
   function collect(key,x) {
     if(!groups.has(key))groups.set(key,{chapters:new Set(),members:[]});
     const g=groups.get(key);
