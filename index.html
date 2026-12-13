@@ -394,6 +394,7 @@ function scan(text,rules=[]) {
     for (const h of clash) {hits.splice(hits.indexOf(h),1); same.splice(same.indexOf(h),1)}
     if (whole) add(i,i,kind,reason); else add(i,i,kind,reason,s,e);
     lined.set(i,[...same,hits.at(-1)]);
+    return hits.at(-1);
   }
   const lanChar = new RegExp(lan), shengChar = new RegExp(sheng);
   const brandWord = new RegExp(lan+sheng+'|整理|[柠檸]檬|更新|[读讀]家|豆丁');
@@ -443,6 +444,34 @@ function scan(text,rules=[]) {
     for (const m of raw.matchAll(/(?<=\p{Script=Han})\d{8,12}(?=\p{Script=Han})/gu))
       if (!/[是为為号號码碼话話机機拨撥打至到第共约約有]/.test(raw[m.index-1]) && !/[元块塊人个個次年号號字米克万萬亿億位名张張条條页頁分秒]/.test(raw[m.index+m[0].length]))
         inline(i,m.index,m.index+m[0].length,'check','句中夾著的長號碼');
+  });
+  // 後備：中文句子裡夾著外文字母、變音符號、圈號、其他文字的數字或程式符號，多半是未知寫法的水印。只列待確認。
+  const strange = c => !/[\x00-\x7f\p{Script=Han}\p{Script=Bopomofo}\p{Nl}Ａ-Ｚａ-ｚ０-９¹²³⁰-⁹₀-₉¼½¾⅐-⅞]/u.test(c) &&
+    /[\p{L}\p{M}\p{Nd}\p{No}\p{Sk}\u2460-\u24ff\u3200-\u32ff\u{1F100}-\u{1F1E5}〃〝〞〟﹤﹥﹡‣¤¦¬¯＄＾｜＼｛｝＜＞＿＝｀]/u.test(c);
+  const code = /[$^|\\{}_=`]/, calm = '，。！？、；：“”‘’「」『』（）《》〈〉【】…—～·';
+  const firm = new RegExp('[\\s\\p{Script=Han}'+calm+']','u'), loose = c => c!==undefined && !firm.test(c);
+  const hanChar = c => /\p{Script=Han}/u.test(c||'');
+  const odd = new RegExp('[$^|\\\\{}_=`]|[^\\x00-\\x7f\\s\\p{Script=Han}'+calm+']','gu');
+  rows.forEach(({raw},i)=>{
+    let last=null;
+    for (const m of raw.matchAll(odd)) {
+      if (last && m.index<last[1] || !strange(m[0]) && !code.test(m[0])) continue;
+      let a=m.index, b=a+m[0].length;
+      while (loose(raw[a-1])) a--;
+      while (loose(raw[b])) b++;
+      const s=raw.slice(a,b), L=raw[a-1], R=raw[b];
+      // 外文單字（café、ありがとう）不算；只有程式符號時，兩邊都要緊貼漢字。
+      if (/^(?:[\p{Script=Latin}'’-]{3,}|\p{Script=Cyrillic}{3,}|\p{Script=Greek}{3,}|\p{Script=Hangul}{2,}|[\p{Script=Hiragana}\p{Script=Katakana}ー]{2,})$/u.test(s)) continue;
+      const near = c => c===undefined || hanChar(c) || calm.includes(c);
+      if ([...s].some(strange) ? !(near(L) && (near(R) || !raw.slice(b).trim()) && (hanChar(L) || hanChar(R))) : !(hanChar(L) && hanChar(R))) continue;
+      // 只隔一個漢字的兩段（ā酊ǜ）合成一處。
+      if (last && a-last[1]===1 && hanChar(raw[a-1])) last[1]=b; else {if (last) report(last); last=[a,b]}
+    }
+    if (last) report(last);
+    function report([a,b]) {
+      const h=inline(i,a,b,'check','正文夾雜罕見字元或符號');
+      if (h) h.odd=true;
+    }
   });
   // 書末宣傳區：從最後一段往上，連續都是加群、資源及版權聲明的段落。至少三段有號碼才預先勾選。
   const strong=/公[众眾][号號]|[资資]源[群羣裙]|qq[群羣裙]|[进進加串分][群羣裙]|[群羣裙][号號]|月[费費][群羣裙]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作/i;
@@ -1073,7 +1102,7 @@ const hints={
   check:'新發現的片段可能是正文或人名，請核對後再勾選。',
   info:'可能是作者公告、原作網址或聯絡方式，預設保留。',
   repeat:'同一片段出現在至少三章。只因重複而標出的文字會保留。',
-  odd:'含變形群號、密集符號或異常數字。間隔規律只供核對。',
+  odd:'含變形群號、密集符號、罕見字元或異常數字。間隔規律只供核對。',
   custom:'已勾選完整相符的文字及你在本書確認的變體。取消勾選即可還原。'
 };
 const confirmed=new Set();
