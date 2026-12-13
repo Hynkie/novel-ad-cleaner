@@ -73,7 +73,7 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
 #rulesOpen{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--green)}
 #ruleCount{background:var(--wash);border-radius:5px;padding:0 6px;font-size:13px}
 .headline{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
-.shortcuts{display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap}
+.shortcuts{display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap;margin-left:8px}.tools .shortcuts button{color:inherit;padding:6px 12px}
 .toolbar{position:sticky;top:0;z-index:1;background:#f6f6f1;padding:12px 0 1px;margin-top:6px}
 #filters{margin-top:0}#filters button{padding:8px 11px;gap:8px}
 #groupLine{margin-top:12px;font-size:14px;color:var(--dim);flex-wrap:wrap}
@@ -150,13 +150,13 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <p class="quiet" id="help"><b>準備匯入小書匠？</b> 掃描後先查看「待確認」，再將匯出的 UTF-8 文字檔匯入小書匠。</p>
 </section>
 <section id="review" hidden>
-<div class="headline"><div class="file"><h2 id="name"></h2><p class="quiet" id="meta"></p></div>
-<div class="shortcuts"><button class="plain" id="chooseText">章節目錄與原文</button><button class="plain" id="reset">關閉書稿</button></div></div>
+<div class="headline"><div class="file"><h2 id="name"></h2><p class="quiet" id="meta"></p></div></div>
 <div class="toolbar">
 <nav id="filters" class="flex" aria-label="篩選掃描結果"></nav>
 <div id="groupLine" class="flex" hidden><label for="group">重複片段</label><select id="group"></select></div>
 <div class="flex spread tools"><p class="quiet" id="hint"></p>
-<div><button id="batch"></button><button id="restore">恢復預設</button></div></div></div>
+<div><button id="batch"></button><button id="restore">恢復預設</button>
+<span class="shortcuts"><button class="plain" id="chooseText">章節目錄與原文</button><button class="plain" id="reset">關閉書稿</button></span></div></div></div>
 <div id="list"></div>
 <div id="bar"><div class="wrap flex spread">
 <div aria-live="polite"><strong id="summary"></strong><div class="status" id="status">匯出 UTF-8 副本，原檔保持不變。</div></div>
