@@ -303,6 +303,15 @@ function scan(text,rules=[]) {
         add(i,j-1,'ad','整理團隊宣傳區'); i=j-1; continue;
       }
     }
+    if (/^[换換]源列表/.test(t)) {
+      let j=i+1;
+      while (j<rows.length && /^【\d+】.+ [来來]自 .+$/.test(at(j))) j++;
+      if (j>i+1) {
+        if (/^(?:当前来源|當前來源)【\d+】$/.test(at(j))) j++;
+        if (/^-{6,}$/.test(at(j))) j++;
+        add(i,j-1,'ad','閱讀程式的換源清單'); i=j-1; continue;
+      }
+    }
     if (/^更多.{0,8}可加[:：]?$/.test(t) && /^群[·:：\s\d-]/.test(at(i+1)) && /^q[·:：\s\d-]/i.test(at(i+2)) &&
         [at(i+1),at(i+2)].every(x=>/^[q群][·:：\s\d./-]+$/i.test(x) && x.replace(/\D/g,'').length>=6)) {
       add(i,i+2,'ad','跨行加群廣告'); i+=2; continue;
@@ -345,7 +354,10 @@ function scan(text,rules=[]) {
     // 作者公告及原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。
     const url=t.match(/(?:https?:\/\/|www\.)[a-z0-9\-._~:/?#@!$&'()*+,;=%]+/i);
     if (url && !/[<>"']/u.test(t)) {
-      if (/^(?:(?:網址|网址|原文|来源|來源|原址|书源|書源)[:：]\s*)?$/.test(t.slice(0,url.index)) && url.index+url[0].length===t.length)
+      if (/(?:下[载載]自|(?:[备備]用|最新|永久|防[丢丟])(?:地址|[网網]址|域名)|[发發]布[页頁])[^。！？]{0,12}?[:：]?\s*$/.test(t.slice(0,url.index)) &&
+          /^[\s/.。]*$/.test(t.slice(url.index+url[0].length)))
+        add(i,i,'ad','下載站網址');
+      else if (/^(?:(?:網址|网址|原文|来源|來源|原址|书源|書源)[:：]\s*)?$/.test(t.slice(0,url.index)) && url.index+url[0].length===t.length)
         add(i,i,'info','網址，可能是書籍來源');
       else add(i,i,'info','文中連結',offset+url.index,offset+url.index+url[0].length);
     }
@@ -461,7 +473,7 @@ function chapterNumber(s){
 }
 function findHeadings(book){
   const titles=[], numbered=[];
-  let row=0, previous='', formal=false;
+  let row=0, previous='', formal=false, subtitle=0;
   for(const line of book.matchAll(/[^\r\n]+/g)){
     const title=line[0].trim();
     if(!title)continue;
@@ -472,31 +484,33 @@ function findHeadings(book){
     const marker=plain.match(heading);
     if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length))) || special.test(plain)){
       if(!previous.includes(t))titles.push({start,title});
-      if(marker)formal=true;
+      if(marker){formal=true;subtitle=row+1}
       previous=t;
       continue;
     }
     previous='';
-    if(formal || t.length>64)continue;
+    // 已有「第 01 章」時，下一行的「01. 標題」是副標題。
+    if(t.length>64 || row===subtitle)continue;
     // 裸編號必須成系列，排除小數、日期與緊接在一起的清單。
-    const m=t.match(/^([【\[(〔]?)(\d{1,4}|[零〇一二三四五六七八九十百千]{1,7})([\]】)〕]|[.、:·\-—]\s*(?!\d)|\s+|$)/);
+    const m=t.match(/^([【\[(〔]?)(\d{1,4}|[零〇一二三四五六七八九十百千]{1,7})([\]】)〕]|[.、:·\-—]\s*(?!\d)|\s+|$|(?<=\d)(?=[\u4e00-\u9fff]))/);
     if(!m)continue;
     const item={start,title,row,number:chapterNumber(m[2]),style:m[1]+m[3].trim()};
     const last=numbered.at(-1);
     if(last && row===last.row+1)last.list=item.list=true;
     numbered.push(item);
   }
-  // 已有「第 01 章」時，下一行的「01. 標題」是副標題。
-  if(formal)return titles;
+  const series=[];
   let prev;
   for(const item of numbered){
     if(item.list)continue;
     if(prev && item.style===prev.style && item.number===prev.number+1){
-      if(titles.at(-1)!==prev)titles.push(prev);
-      titles.push(item);
+      if(series.at(-1)!==prev)series.push(prev);
+      series.push(item);
     }
     prev=item;
   }
+  // 書中也有正式章名時，編號系列要比正式章名多才採用，避免把正文清單當章名。
+  if(!formal || series.length>titles.length)titles.push(...series);
   return titles.sort((a,b)=>a.start-b.start);
 }
 function chapterIndex(book) {
