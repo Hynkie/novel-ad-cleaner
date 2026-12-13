@@ -196,8 +196,8 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
 const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎澪oOＯОоΟοଠ',
-  '一壹幺衣依医醫妖腰溢毅Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵Ззჳ',
-  '四肆驷駟寺泗似私斯','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜忢Ƽ',
+  '一壹幺衣依医醫妖腰溢毅Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵ЗзჳƷʒǮǯ',
+  '四肆驷駟寺泗似私斯柶','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜忢Ƽ',
   '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏бБᏮ','七柒妻期砌起启欺凄淒沏漆萋戚➆շ',
   '八捌岜芭巴吧笆罢罷扒霸叭钯ȣȢ৪','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
@@ -766,7 +766,7 @@ function learn(rules) {
     }
   return found;
 }
-const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡㪊]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內]?(?=求[文雯纹]|催更)|求[文雯纹]|催更|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來加进進]入?)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙峮]|qun)?[号號]?$/i;
 const pitch=/看[书書]|[肉rou]+文|吃肉|日更|追[文更新]|找文|企[鹅鵝]|福利|[群羣裙峮郡]|扣扣|qq|qun|整理|[制製]作|[资資]源|来撩|[书書]屋/i;
@@ -856,14 +856,14 @@ function analyse(text,rows,base,rules,seed=[]) {
     for(const piece of text.slice(h.start,h.end).split(/[、，,;；/\r\n]|\s{2,}/))
       for(const run of digitRuns(piece)){const n=bare(piece,run); if(n>=8 && n<=12)numbers.add(run.s.slice(0,n))}
   // 緊接「Q群」等加群字眼的號碼也算，即使夾在正文段落裡。
-  for(const {raw} of rows)if(/[群羣裙峮郡qｑ扣叩寇]/i.test(raw))
+  for(const {raw} of rows)if(/[群羣裙峮郡㪊qｑ扣叩寇]/i.test(raw))
     for(const piece of raw.split(/[、，,;；/]|\s{2,}/))
       for(const run of digitRuns(piece)){
         const n=bare(piece,run);
         if(n<8 || n>12)continue;
         let s='';
         for(let k=run.at[0]-1;k>=0 && s.length<24 && !stop.test(piece[k]);k--)if(word.test(piece[k]))s=piece[k]+s;
-        if(/[群羣裙峮郡q扣叩寇]|管理/i.test(s.match(lead)?.[0]||''))numbers.add(run.s.slice(0,n));
+        if(/[群羣裙峮郡㪊q扣叩寇]|管理/i.test(s.match(lead)?.[0]||''))numbers.add(run.s.slice(0,n));
       }
   // 同一串 8 至 12 位數字在三段以上出現、寫法至少兩種，且有圈號或諧音字等變形時，視為穿插在正文的號碼。
   const seen=new Map(), repeated=new Set();
@@ -1034,6 +1034,13 @@ function analyse(text,rows,base,rules,seed=[]) {
   for(let k=1;k<result.length;k++){
     const x=result[k-1], y=result[k];
     if(x.selected && y.selected && x.j===y.i && /^[^\p{L}\p{N}]*[扣叩][^\p{L}\p{N}]*$/u.test(text.slice(x.end,y.start)))y.start=x.end;
+  }
+  // 廣告接在場景分隔符後（　　*毎日更薪…）：書中另有兩行以上只有這個符號時，保留分隔符，只刪廣告。
+  const alone=new Map();
+  for(const {raw} of rows){const s=raw.trim(); if(s && s.length<=8 && !/[\p{L}\p{N}]/u.test(s))alone.set(s,(alone.get(s)||0)+1)}
+  for(const h of result){
+    const row=rows[h.i], mark=h.i===h.j && h.start===row.start && row.raw.match(/^\s*([^\p{L}\p{N}\s]+)(?=.*[\p{L}\p{N}])/u);
+    if(mark && alone.get(mark[1])>=2){h.start=row.start+mark[0].length;h.end=Math.min(h.end,row.start+row.raw.length)}
   }
   result.stats={chapters,interval,runs,numbers:[...numbers]};
   return result;
