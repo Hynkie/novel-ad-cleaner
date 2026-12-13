@@ -750,7 +750,14 @@ async function readEpub(bytes) {
     if(doc){chapters.push({name,src});docs.push(doc)}else skipped++;
   }
   if(!chapters.length)throw Error('empty');
-  return {files,chapters,skipped,text:extract(docs).text};
+  // 不在閱讀順序裡的目錄檔（EPUB3 nav、EPUB2 NCX）另外保存，匯出時跟章名一起清理。
+  const tocs=[];
+  for(const item of items.values()){
+    const nav=/(?:^|\s)nav(?:\s|$)/.test(item.getAttribute('properties')||''), name=resolve(dir,item.getAttribute('href')||'');
+    if((nav || item.getAttribute('media-type')==='application/x-dtbncx+xml') && byName.has(name) && !chapters.some(c=>c.name===name))
+      try {tocs.push({name,nav,src:await read(name)})} catch {}
+  }
+  return {files,chapters,skipped,tocs,text:extract(docs).text};
 }
 function prune(el) {
   while(el?.nodeType===1 && !/^(?:body|html)$/i.test(el.localName) && !el.hasAttribute('id') &&
@@ -758,6 +765,24 @@ function prune(el) {
     const up=el.parentNode;
     el.remove();el=up;
   }
+}
+// 目錄項目與某一行相同（忽略空白）時，套用該行勾選的刪除。跨行的刪除和整行刪除不套用。
+function retitle() {
+  const lines=new Map(), map=new Map();
+  for(const h of hits) if(h.selected){
+    const a=text.lastIndexOf('\n',h.start-1)+1;
+    if(!lines.has(a))lines.set(a,[]);
+    lines.get(a).push(h);
+  }
+  for(const [a,list] of lines){
+    let b=text.indexOf('\n',a);
+    if(b<0)b=text.length;
+    if(list.some(h=>h.end>b+1))continue;
+    const line=text.slice(a,b), key=line.replace(/\s/g,'');
+    const kept=clean(line,list.map(h=>({selected:true,start:h.start-a,end:Math.min(h.end,b)-a}))).trim();
+    if(kept && key)map.set(key,kept);
+  }
+  return map;
 }
 async function cleanEpub() {
   // 每次匯出都重新解析，讓匯出前改了勾選也不會疊加刪除。
@@ -782,13 +807,26 @@ async function cleanEpub() {
     prune(parent);
   }
   const out=new Map();
-  epub.chapters.forEach((c,i)=>{
-    if(!changed.has(docs[i]))return;
-    const head=c.src.match(/^\s*(<\?xml[^?]*\?>)/)?.[1].replace(/encoding\s*=\s*["'][^"']*["']/i,'encoding="utf-8"');
+  const serial=(src,doc)=>{
+    const head=src.match(/^\s*(<\?xml[^?]*\?>)/)?.[1].replace(/encoding\s*=\s*["'][^"']*["']/i,'encoding="utf-8"');
     // Chrome 會自帶原本的 XML 宣告，Firefox 不會。統一換成 UTF-8 宣告。
-    const body=new XMLSerializer().serializeToString(docs[i]).replace(/^<\?xml[^?]*\?>\s*/,'');
-    out.set(c.name,(head?head+'\n':'')+body);
-  });
+    const body=new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^?]*\?>\s*/,'');
+    return (head?head+'\n':'')+body;
+  };
+  epub.chapters.forEach((c,i)=>{if(changed.has(docs[i]))out.set(c.name,serial(c.src,docs[i]))});
+  const titles=retitle();
+  for(const t of epub.tocs){
+    const doc=t.nav?page(t.src):new DOMParser().parseFromString(t.src,'application/xml');
+    if(!doc || doc.getElementsByTagName('parsererror').length)continue;
+    const labels=t.nav?[...doc.getElementsByTagNameNS('*','nav')].flatMap(n=>[...n.getElementsByTagNameNS('*','a'),...n.getElementsByTagNameNS('*','span')]):
+      [...doc.getElementsByTagNameNS('*','text')];
+    let fixed=false;
+    for(const el of labels){
+      const value=titles.get(el.textContent.replace(/\s/g,''));
+      if(value){el.textContent=value;fixed=true}
+    }
+    if(fixed)out.set(t.name,serial(t.src,doc));
+  }
   const files=[];
   for(const f of epub.files){
     if(!out.has(f.name)){files.push(f);continue}
@@ -1014,9 +1052,21 @@ function readRules(json) {
 }
 // 預載規則：只在這個瀏覽器從未保存過規則時載入，之後可自由修改或移除。
 const preset={"version":1,"rules":[{"mode":"ad","value":"裙<内<日更]二.氵,泠浏@久二^氵)久浏"},{"mode":"ad","value":"群23O⑥923《'9⑥更多H资源"},{"mode":"similar","value":"叩群七.一龄舞:巴巴五?九龄整理于'八月拾九:日"},{"mode":"similar","value":"（？&gt;？&lt;？）？"},{"mode":"similar","value":"群紸扣彡二О衣凄灵凄医侍六。"},{"mode":"similar","value":"七#一零'舞八八舞九零\\"},{"mode":"similar","value":"裙内日;更]二氵'泠-流,久二氵久;流@"},{"mode":"similar","value":"来>群2散>陵{留灸?2[散灸[留吃肉?"},{"mode":"similar","value":"公·》中号（；婆婆/）推文、舍持续）更新"},{"mode":"similar","value":"肉雯‘二叁）灵溜。九二;（叁九；。溜"},{"mode":"similar","value":"后续；群2;③(苓>六久2③久-六"},{"mode":"similar","value":"长/腿）老。阿；、姨、整‘理'（"},{"mode":"similar","value":"长。（腿·；老,,阿;）姨'整·理,"},{"mode":"similar","value":"扣\"群.期衣灵五{捌捌'五:九灵'"},{"mode":"similar","value":"公众,号婆。婆推‘文舍）"},{"mode":"similar","value":"扣；群期_衣.灵五_捌[捌；五{九灵"},{"mode":"similar","value":"裙`貳散伶>陆<韮=贰散韮陆"},{"mode":"similar","value":"七一零五=八八*五九零"},{"mode":"similar","value":"扣(群二散(临六*酒二'三酒六]"},{"mode":"similar","value":"扣}扣?群⑵+3\"0６?九>⑵3九-６日更{"},{"mode":"similar","value":"扣群*二散\"临\\六!酒{二三;酒六"},{"mode":"similar","value":"扣 群二散！玲‘陆﹡酒 二）三酒陆每《日《更文;"}]};
-let saved=null;
-try {saved=localStorage.getItem(keyName)} catch {storageOK=false}
+const seenKey='txt-ad-scan.preset-seen.v1';
+let saved=null, seen=null;
+try {saved=localStorage.getItem(keyName);seen=localStorage.getItem(seenKey)} catch {storageOK=false}
 try {rules=readRules(saved??JSON.stringify(preset))} catch {storageOK=false}
+// 網站日後新增的預載規則會併入已保存的規則。看過的（包括你刪掉的）不會再加回來，你改過的也不會被覆蓋。
+if(saved!==null && storageOK){
+  let old=[];
+  try {old=JSON.parse(seen)??[]} catch {}
+  const known=new Set([...(Array.isArray(old)?old:[]),...rules.map(r=>r.value)]);
+  const added=preset.rules.filter(r=>!known.has(r.value)).map(r=>({mode:r.mode,value:r.value}));
+  if(added.length){
+    rules.push(...added);saveRules();
+    notice('網站新增了 '+added.length+' 條預載規則，已加入你的個人規則。');
+  }
+}
 function feedback(msg,error=false){
   $('feedback').textContent=msg;
   $('feedback').classList.toggle('error',error);
@@ -1048,6 +1098,7 @@ function serialize(){return JSON.stringify({version:1,rules},null,2)}
 function saveRules(apply='') {
   try {
     localStorage.setItem(keyName,serialize());
+    localStorage.setItem(seenKey,JSON.stringify(preset.rules.map(r=>r.value)));
     storageOK=true;
   }catch{storageOK=false}
   library();
