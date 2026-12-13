@@ -736,7 +736,23 @@ function readDigit(c) {
   while(k<9 && /\p{Nd}/u.test(String.fromCodePoint(c.codePointAt(0)-k-1)))k++;
   return String(k);
 }
-function digitRuns(t) {
+// 常用字：GB2312 一級字（3755 字）與 Big5 常用字（5401 字），由瀏覽器的解碼器產生，不必內嵌字表。其餘漢字視為罕見字。
+const commonSet=(enc,first,last,trails)=>{
+  const bytes=[];
+  for(let x=first;x<=last;x++)for(const [lo,hi] of trails(x))for(let y=lo;y<=hi;y++)bytes.push(x,y);
+  return new Set([...new TextDecoder(enc).decode(new Uint8Array(bytes))].filter(c=>/\p{Script=Han}/u.test(c)));
+};
+const simpCommon=commonSet('gbk',0xb0,0xd7,()=>[[0xa1,0xfe]]);
+const tradCommon=commonSet('big5',0xa4,0xc6,x=>x===0xc6?[[0x40,0x7e]]:[[0x40,0x7e],[0xa1,0xfe]]);
+const rareHan=c=>/\p{Script=Han}/u.test(c) && !simpCommon.has(c) && !tradCommon.has(c);
+// 讀不出數字的罕見字或外文字母（柶、Ʒ、ǯ）。比對已知號碼時可代任何一位數字。
+const unreadMemo=new Map();
+function unread(c) {
+  let u=unreadMemo.get(c);
+  if(u===undefined)unreadMemo.set(c,u=word.test(c) && !/[\x00-\x7f\uff00-\uffef]/.test(c) && (!/\p{Script=Han}/u.test(c) || rareHan(c)));
+  return u;
+}
+function digitRuns(t,loose=false) {
   const out=[];
   let cur=null;
   for(let k=0;k<t.length;k++){
@@ -747,6 +763,9 @@ function digitRuns(t) {
       if(!cur)out.push(cur={s:'',at:[]});
       for(const x of d){cur.s+=x;cur.at.push(k)}
       k+=c.length-1;
+    }else if(loose && unread(c)){
+      if(!cur)out.push(cur={s:'',at:[]});
+      cur.s+='?';cur.at.push(k);k+=c.length-1;
     // 夾在數字之間的單個英文字母（105Ｕ885、⑨T/Ο）當作干擾符號。
     }else if(word.test(t[k]) && !(cur && /^[a-z]$/i.test(t[k].normalize('NFKC')) && digitOf(t.slice(k+1).match(/^[^\p{L}\p{N}\s]*(.?)/u)[1])))cur=null;
   }
@@ -766,27 +785,42 @@ function learn(rules) {
     }
   return found;
 }
-const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡㪊]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資滋]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡㪊]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內]?(?=求[文雯纹]|催更)|求[文雯纹]|催更|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來加进進]入?)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙峮]|qun)?[号號]?$/i;
 const pitch=/看[书書]|[肉rou]+文|吃肉|日更|追[文更新]|找文|企[鹅鵝]|福利|[群羣裙峮郡]|扣扣|qq|qun|整理|[制製]作|[资資]源|来撩|[书書]屋/i;
+// 罕見字，加上簡繁混雜時另一種字體的字（簡體書裡的「請」），佔四分之一以上（毎鈤綆新暁說、莲溨追薪請连系），多半是諧音偽裝的加群用語。
+// 整段都是另一種字體（引用的繁體句子）不算混雜。不足四個字（人名）或有逗號的多半是正文。
+function disguised(s,script) {
+  const han=[...s].filter(c=>/\p{Script=Han}/u.test(c));
+  const odd=han.filter(rareHan).length+(han.some(script.native)?han.filter(script.foreign).length:0);
+  return han.length>=4 && !/[，,、；;：:]/.test(s) && odd*4>=han.length;
+}
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
-// 完全相符，或只多插了一個重複數字（7105588590 → 710588590）。
+// 完全相符（「?」可代任何數字，一處最多兩個），或只多插了一個重複數字（7105588590 → 710588590）。
+function fits(w,num) {
+  let q=0;
+  for(let k=0;k<num.length;k++){if(w[k]==='?')q++;else if(w[k]!==num[k])return false}
+  return q<=2;
+}
 function places(s,num) {
   const out=[];
   for(let p=0;p+num.length<=s.length;p++){
     const w=s.slice(p,p+num.length+1);
-    const len=w.startsWith(num)?num.length:
+    const len=fits(w,num)?num.length:
       w.length>num.length && [...w].some((d,k)=>d===w[k+1] && w.slice(0,k)+w.slice(k+1)===num)?w.length:0;
     if(len){out.push([p,len]);p+=len-1}
   }
   return out;
 }
-function knownNumbers(t,numbers,whole) {
+function knownNumbers(t,numbers,whole,script) {
   const found=[];
-  for(const run of digitRuns(t))for(const num of numbers)
+  for(const run of digitRuns(t,true))for(const num of numbers)
     for(const [p,len] of places(run.s,num)){
       let a=run.at[p], b=past(t,run.at[p+len-1]), s='', at=[];
+      // 同一串號碼後只剩一兩個數字字就到段尾（…⑶伍靈）時一併刪除：書中記住的號碼可能少了最後一位。
+      const more=run.at.slice(p+len);
+      if(more.length && more.length<=2 && plain.test(t.slice(past(t,more.at(-1)))))b=past(t,more.at(-1));
       // 往前、往後略過符號找加群字眼，遇到句子標點就停，不會吃進正文。
       for(let k=a-1;k>=0 && s.length<24 && !stop.test(t[k]);k--)
         if(word.test(t[k])){s=t[k]+s;at.unshift(k)}
@@ -811,7 +845,7 @@ function knownNumbers(t,numbers,whole) {
       // 段尾號碼前、句末標點之後的短字串夾著變形外文字母（ǬǪ綆新㪊、毎鈤追更þȫ海䉎）或加群用語時一併刪除。
       if(b===t.length && a>0){
         const k=Math.max(...[...'。！？!?…”」』~～—'].map(c=>t.lastIndexOf(c,a-1))), seg=t.slice(k+1,a);
-        if(k>=0 && seg.length<=16 && !/\p{N}/u.test(seg) && (/[^\P{L}\p{Script=Han}\x00-\x7f\uff00-\uffef]/u.test(seg) || pitch.test(seg))){
+        if(k>=0 && seg.length<=16 && !/\p{N}/u.test(seg) && (/[^\P{L}\p{Script=Han}\x00-\x7f\uff00-\uffef]/u.test(seg) || pitch.test(seg) || disguised(seg,script()))){
           // 對白誤用「“」收尾（…一些。““ǪԚ）時保留第一個引號。
           const open=(t.slice(0,k+1).match(/“/g)||[]).length>(t.slice(0,k+1).match(/”/g)||[]).length;
           a=k+1+(open && seg[0]==='“');
@@ -844,6 +878,19 @@ function analyse(text,rows,base,rules,seed=[]) {
   const starts=new Set(findHeadings(text).map(x=>x.start));
   let chapters=0;
   const byLine=new Map(base.map(h=>[h.i,h]));
+  // 全書以簡體為主時，簡體專用字是本書字體，繁體專用字是另一種；以繁體為主時反過來。用到時才數一次。
+  let counted;
+  const script=()=>{
+    if(counted)return counted;
+    let simpOnly=0, tradOnly=0;
+    for(let k=0;k<text.length;k++){
+      const c=text[k];
+      if(simpCommon.has(c)){if(!tradCommon.has(c))simpOnly++}
+      else if(tradCommon.has(c))tradOnly++;
+    }
+    const [own,other]=simpOnly>=tradOnly?[simpCommon,tradCommon]:[tradCommon,simpCommon];
+    return counted={native:c=>own.has(c) && !other.has(c), foreign:c=>other.has(c) && !own.has(c)};
+  };
   const compiled=rules.filter(r=>r.value).map(prepare), mine=learn(compiled), numbers=new Set([...mine,...seed]), known=[];
   // 本書內已確定的廣告也提供號碼，同一號碼的其他寫法一併標出。
   // 號碼後緊接的諧音字（起、就、两）多半是正文，不算進號碼。
@@ -956,7 +1003,7 @@ function analyse(text,rows,base,rules,seed=[]) {
       const start=t.match(/^.{3,34}?(?:整理|出品|校對|校对|製作|制作|发布|發佈|書屋|书屋)[·★◆】]?/u);
       if(start && start[0].length<t.length && !/[，。！？、]/.test(start[0]))part(0,start[0].length,false);
     }
-    for(const [a,b,num] of numbers.size?knownNumbers(t,numbers,!title):[])
+    for(const [a,b,num] of numbers.size?knownNumbers(t,numbers,!title,script):[])
       known.push(mine.has(num)?span(a,b,'已知群號 '+num+' 的變形寫法',{custom:true,kind:'ad',selected:true}):
         span(a,b,(repeated.has(num)?'多次以不同寫法出現的號碼 ':'與書中廣告相同的號碼 ')+num,{kind:'ad',selected:true}));
     if(!compiled.length) continue;
@@ -1035,9 +1082,9 @@ function analyse(text,rows,base,rules,seed=[]) {
     const x=result[k-1], y=result[k];
     if(x.selected && y.selected && x.j===y.i && /^[^\p{L}\p{N}]*[扣叩][^\p{L}\p{N}]*$/u.test(text.slice(x.end,y.start)))y.start=x.end;
   }
-  // 廣告接在場景分隔符後（　　*毎日更薪…）：書中另有兩行以上只有這個符號時，保留分隔符，只刪廣告。
+  // 廣告接在場景分隔符後（　　*毎日更薪…）：書中另有兩行以上只有這個符號時，保留分隔符，只刪廣告。句號、逗號不算分隔符。
   const alone=new Map();
-  for(const {raw} of rows){const s=raw.trim(); if(s && s.length<=8 && !/[\p{L}\p{N}]/u.test(s))alone.set(s,(alone.get(s)||0)+1)}
+  for(const {raw} of rows){const s=raw.trim(); if(s && s.length<=8 && !/[\p{L}\p{N}]/u.test(s) && !/^[。，、；：？！.,;:?!]+$/.test(s))alone.set(s,(alone.get(s)||0)+1)}
   for(const h of result){
     const row=rows[h.i], mark=h.i===h.j && h.start===row.start && row.raw.match(/^\s*([^\p{L}\p{N}\s]+)(?=.*[\p{L}\p{N}])/u);
     if(mark && alone.get(mark[1])>=2){h.start=row.start+mark[0].length;h.end=Math.min(h.end,row.start+row.raw.length)}
