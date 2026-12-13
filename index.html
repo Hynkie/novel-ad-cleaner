@@ -649,14 +649,17 @@ function analyse(text,rows,base,rules) {
       const noise=(count>=6 && (symbols>=2 || /[①-⒛❶-➓]/u.test(bit))) ||
         (symbols>=3 && (count>0 || (bit.match(/[\p{L}]/gu)||[]).length>=3));
       if(!noise && !tagged && !title && !symbols && !count && !/書|书|群|更|整理|整理者|校對|校对|下載|下载|公眾|公众|水印|独家|獨家|製作|制作|追文|首發|首发|資源|资源/.test(bit))return;
-      const compact=folded(bit).key.replace(/\d+/g,'');
+      const full=folded(bit).key, compact=full.replace(/\d+/g,'');
       const suspicious=promo.test(compact);
       if(noise && !title && !h && !/https?:|www\.|@[\w.-]+\./i.test(bit)){
         candidates.push(span(a,b,'數字或特殊符號密集',{odd:true}));
         signals.add(i);
       }
       if(!chapters || compact.length<3 || compact.length>34 || (!suspicious && !tagged && symbols<1 && !count))return;
-      const key=compact.match(/^.{3,24}?整理/)?.[0] || compact;
+      // 作者附註標題（【作家想说的话：】）不算重複片段。
+      if(/[：:]\s*[】〕\]》]?$|(?:作者|作家)[^，。]{0,4}[话話说說]/.test(bit))return;
+      // 只差一個短編號的分集章名（初入遊戲世界1、2）各自成組；帶推廣字眼、符號或長號碼時才忽略數字比對。
+      const key=compact.match(/^.{3,24}?整理/)?.[0] || (suspicious || symbols || /\d{5,}/.test(full)?compact:full);
       collect(key,span(a,b,'跨章重複片段'));
     }
     const used=new Set();
