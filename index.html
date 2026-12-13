@@ -180,7 +180,7 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <label class="checkLine"><input type="checkbox" id="variants"><span id="variantHint"></span></label>
 <div id="examples" aria-live="polite"></div>
 <div class="actionRow"><button class="solid" id="remember">加入廣告規則</button><button class="plain" id="protect">永遠忽略</button><button id="clearEntry">清空輸入</button></div>
-<p class="quiet" style="margin-top:8px">廣告規則會預選完整相符的文字。「永遠忽略」會保護原字串，優先於其他規則。</p>
+<p class="quiet" style="margin-top:8px">廣告規則會預選完整相符的文字。規則含 8 位以上的群號時，書中同一號碼的其他寫法也會自動標出。「永遠忽略」會保護原字串，優先於其他規則。</p>
 <p id="feedback" role="status"></p>
 </div>
 <section class="library">
@@ -193,11 +193,11 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <script>
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
-const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵oOＯ',
-  '一壹幺衣依医醫妖腰➊','二贰貳两兩儿兒洱珥Ⅱ','三叁叄參仨彡散ⅢՅ',
+const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨oOＯОо',
+  '一壹幺衣依医醫妖腰➊','二贰貳两兩儿兒洱珥Ⅱ','三叁叄參仨彡散ⅢՅ氵',
   '四肆驷駟寺','五伍武午舞无無吾唔妩嫵鹉鵡捂侮',
   '六陆陸溜留遛柳流刘劉浏瀏瘤馏餾б','七柒妻期砌起启欺凄淒沏➆շ',
-  '八捌岜芭巴吧笆罢罷扒霸','九玖久酒舅就旧舊镹奺韭'];
+  '八捌岜芭巴吧笆罢罷扒霸','九玖久酒舅就旧舊镹奺韭灸韮'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
 for (const base of [0x2776,0x2780,0x278a])
   for (let k=0;k<10;k++) digits.set(String.fromCharCode(base+k), String(k+1));
@@ -492,13 +492,62 @@ function chapterIndex(book) {
   parts.unshift({start:0,title:'全文'});
   return parts;
 }
+// 群號：把諧音字、圈號、全形數字還原成數字，字與字之間只隔符號或空白時視為同一串。
+function digitOf(c) {
+  const d=digits.get(c);
+  if(d)return d;
+  return (/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC')).replace(/\D/g,'');
+}
+function digitRuns(t) {
+  const out=[];
+  let cur=null;
+  for(let k=0;k<t.length;k++){
+    const d=digitOf(t[k]);
+    if(d){
+      if(!cur)out.push(cur={s:'',at:[]});
+      for(const x of d){cur.s+=x;cur.at.push(k)}
+    }else if(/[\p{L}\p{N}]/u.test(t[k]))cur=null;
+  }
+  return out;
+}
+// 規則裡 8 位以上的號碼視為已知群號。書中同一號碼的任何寫法都會標出，再連同緊貼的加群字眼一起刪除。
+function learn(rules) {
+  const found=new Set();
+  for(const r of rules)if(r.mode!=='ignore')
+    for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
+  return found;
+}
+const lead=/(?:(?:后续|後續|追文|追更|看最新|更多)?(?:[来來加进進入]入?)?(?:扣扣|叩叩|扣|叩|企[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const trail=/^(?:日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋]|吃肉|肉文|追文|追更|整理(?:于.{1,8}?日)?|[制製]作)+/i;
+const stop=/[。！？…，、「」『』“”]/, edge=/[<>\[\]{}()@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
+function knownNumbers(t,numbers) {
+  const found=[];
+  for(const run of digitRuns(t))for(const num of numbers)
+    for(let p=run.s.indexOf(num);p>=0;p=run.s.indexOf(num,p+num.length)){
+      let a=run.at[p], b=run.at[p+num.length-1]+1, s='', at=[];
+      // 往前、往後略過符號找加群字眼，遇到句子標點就停，不會吃進正文。
+      for(let k=a-1;k>=0 && s.length<24 && !stop.test(t[k]);k--)
+        if(/[\p{L}\p{N}]/u.test(t[k])){s=t[k]+s;at.unshift(k)}
+      const m=s.match(lead);
+      if(m?.[0])a=at[s.length-m[0].length];
+      s='';at=[];
+      for(let k=b;k<t.length && s.length<24 && !stop.test(t[k]);k++)
+        if(/[\p{L}\p{N}]/u.test(t[k])){s+=t[k];at.push(k)}
+      const n=s.match(trail);
+      if(n?.[0])b=at[n[0].length-1]+1;
+      while(a>0 && edge.test(t[a-1]))a--;
+      while(b<t.length && (edge.test(t[b]) || /[!?]/.test(t[b])))b++;
+      found.push([a,b,num]);
+    }
+  return found;
+}
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
 function analyse(text,rows,base,rules) {
   const candidates=[], groups=new Map(), ignored=[], signals=new Set();
   const starts=new Set(findHeadings(text).map(x=>x.start));
   let chapters=0;
   const byLine=new Map(base.map(h=>[h.i,h]));
-  const compiled=rules.filter(r=>r.value).map(prepare);
+  const compiled=rules.filter(r=>r.value).map(prepare), numbers=learn(compiled), known=[];
   function collect(key,x) {
     if(!groups.has(key))groups.set(key,{chapters:new Set(),members:[]});
     const g=groups.get(key);
@@ -572,6 +621,8 @@ function analyse(text,rows,base,rules) {
       const start=t.match(/^.{3,34}?(?:整理|出品|校對|校对|製作|制作|发布|發佈|書屋|书屋)[·★◆】]?/u);
       if(start && start[0].length<t.length && !/[，。！？、]/.test(start[0]))part(0,start[0].length,false);
     }
+    for(const [a,b,num] of numbers.size?knownNumbers(t,numbers):[])
+      known.push(span(a,b,'已知群號 '+num+' 的變形寫法',{custom:true,kind:'ad',selected:true}));
     if(!compiled.length) continue;
     const cache={};
     for(const rule of compiled) {
@@ -625,6 +676,13 @@ function analyse(text,rows,base,rules) {
   for(const x of ignored)take(x,true);
   const exact=candidates.filter(x=>x.custom && x.selected).sort((a,b)=>(b.end-b.start)-(a.end-a.start));
   for(const x of exact)take(x);
+  // 已知群號與內建偵測重疊時合併成一處，避免只刪掉一半。
+  for(const k of known)for(const h of base)
+    if(h.kind==='ad' && h.start<k.end && h.end>k.start){
+      k.start=Math.min(k.start,h.start);k.end=Math.max(k.end,h.end);
+      k.i=Math.min(k.i,h.i);k.j=Math.max(k.j,h.j);
+    }
+  for(const x of known)take(x);
   for(const x of base)take(x);
   // 一段文字若同時符合整行異常與局部異常，先保留範圍較小的標記。
   candidates.sort((a,b)=>Number(!!b.custom)-Number(!!a.custom) || (a.end-a.start)-(b.end-b.start));
