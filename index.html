@@ -538,6 +538,9 @@ function scan(text,rules=[]) {
       const s=raw.slice(a,b), L=raw[a-1], R=raw[b];
       // 外文單字（café、ありがとう）不算；只有程式符號時，兩邊都要緊貼漢字。
       if (/^(?:[\p{Script=Latin}'’-]{3,}|\p{Script=Cyrillic}{3,}|\p{Script=Greek}{3,}|\p{Script=Hangul}{2,}|[\p{Script=Hiragana}\p{Script=Katakana}ー]{2,})$/u.test(s)) continue;
+      // 顏文字（(づ╥﹏╥)づ、╮(╯﹏╰)╭）不算：括號裡有符號、沒有漢字和數字，括號外最多幾個符號。
+      const face=s.match(/^[^\p{Script=Han}\p{N}]{0,5}[(（]([^()（）\p{Script=Han}\p{N}]{1,12})[)）][^\p{Script=Han}\p{N}]{0,5}$/u);
+      if (face && /[\p{S}\p{P}]/u.test(face[1])) continue;
       const near = c => c===undefined || hanChar(c) || calm.includes(c);
       if ([...s].some(strange) ? !(near(L) && (near(R) || !raw.slice(b).trim()) && (hanChar(L) || hanChar(R))) : !(hanChar(L) && hanChar(R))) continue;
       // 只隔一個漢字的兩段（ā酊ǜ）合成一處。
