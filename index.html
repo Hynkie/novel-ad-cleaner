@@ -1000,14 +1000,20 @@ function analyse(text,rows,base,rules) {
     if(!hide)result.push(h);
   }
   for(const x of ignored)take(x,true);
-  const exact=candidates.filter(x=>x.custom && x.selected).sort((a,b)=>(b.end-b.start)-(a.end-a.start));
-  for(const x of exact)take(x);
   // 已知群號與內建偵測重疊時合併成一處，避免只刪掉一半。
   for(const k of known)for(const h of base)
     if(h.kind==='ad' && h.start<k.end && h.end>k.start){
       if(h.j>h.i){k.inside=true;break}
       k.start=Math.min(k.start,h.start);k.end=Math.max(k.end,h.end);k.reason=h.reason;delete k.custom;
     }
+  const exact=candidates.filter(x=>x.custom && x.selected).sort((a,b)=>(b.end-b.start)-(a.end-a.start));
+  // 個人規則與內建廣告重疊時也合併（只符合號碼時連同整段宣傳一起刪）；落在多行廣告區內就由那一區刪除。
+  for(const x of exact)for(const h of [...known.filter(k=>!k.inside),...base])
+    if(h.kind==='ad' && h.start<x.end && h.end>x.start){
+      if(h.j>h.i){x.inside=true;h.custom=true;break}
+      if(h.start<x.start || h.end>x.end){x.start=Math.min(x.start,h.start);x.end=Math.max(x.end,h.end);x.reason=h.reason}
+    }
+  for(const x of exact)if(!x.inside)take(x);
   for(const x of known)if(!x.inside)take(x);
   for(const x of base)take(x);
   // 一段文字若同時符合整行異常與局部異常，先保留範圍較小的標記。
