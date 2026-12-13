@@ -55,7 +55,7 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
 .msg{text-align:center;padding:50px 20px}.msg strong{display:block;font-size:19px;margin-bottom:8px}
 #bar{background:var(--paper);position:fixed;bottom:0;left:0;right:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #21442d08}
 #bar .wrap{padding:14px 0 calc(14px + env(safe-area-inset-bottom))}#bar strong{font-size:17px;color:var(--green)}
-#bar .solid{min-width:144px}.status{font-size:13px;color:var(--dim)}
+#bar .solid{min-width:144px}#bar .actions{gap:8px;flex-wrap:nowrap}#again{padding:11px 14px}.status{font-size:13px;color:var(--dim)}
 @media(max-width:800px){
   #sheet{gap:25px;grid-template-columns:1fr;padding:26px}.intro{max-width:100%}#start{padding:24px 0}.sample{margin-top:16px;padding-top:13px}
   #target{padding:25px 14px}#target>svg{width:75px;height:62px}#target p{font-size:15px;margin:5px 0 12px}
@@ -160,7 +160,8 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <div id="list"></div>
 <div id="bar"><div class="wrap flex spread">
 <div aria-live="polite"><strong id="summary"></strong><div class="status" id="status">匯出 UTF-8 副本，原檔保持不變。</div></div>
-<button type="button" class="solid" id="save"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2V13M5 8L10 13 15 8M3 14V17H17V14"/></svg>匯出 TXT</button>
+<div class="flex actions"><button type="button" class="plain" id="again">清除後再掃描</button>
+<button type="button" class="solid" id="save"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2V13M5 8L10 13 15 8M3 14V17H17V14"/></svg>匯出 TXT</button></div>
 </div></div>
 </section>
 <noscript>請在 Safari 或 Chrome 中開啟這份 HTML，並啟用 JavaScript 以執行離線掃描。</noscript>
@@ -235,7 +236,7 @@ function suffix(t) {
 }
 
 // 所有刪除位置都指向原文。只把用於比對的段首另做正規化。
-function scan(text,rules=[]) {
+function scan(text,rules=[],seed=[]) {
   const hits = [], rows = [];
   for (const m of text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
     if (!m[0]) break;
@@ -581,7 +582,7 @@ function scan(text,rules=[]) {
         add(i,i,'check','罕見段首，請確認是否為人名',start,start+2);
     });
   }
-  return analyse(text,rows,hits,rules);
+  return analyse(text,rows,hits,rules,seed);
 }
 function clean(text,hits) {
   const parts=[];
@@ -838,12 +839,12 @@ function knownNumbers(t,numbers,whole) {
   return out;
 }
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
-function analyse(text,rows,base,rules) {
+function analyse(text,rows,base,rules,seed=[]) {
   const candidates=[], groups=new Map(), ignored=[], signals=new Set();
   const starts=new Set(findHeadings(text).map(x=>x.start));
   let chapters=0;
   const byLine=new Map(base.map(h=>[h.i,h]));
-  const compiled=rules.filter(r=>r.value).map(prepare), mine=learn(compiled), numbers=new Set(mine), known=[];
+  const compiled=rules.filter(r=>r.value).map(prepare), mine=learn(compiled), numbers=new Set([...mine,...seed]), known=[];
   // 本書內已確定的廣告也提供號碼，同一號碼的其他寫法一併標出。
   // 號碼後緊接的諧音字（起、就、两）多半是正文，不算進號碼。
   const bare=(piece,run)=>{
@@ -1034,7 +1035,7 @@ function analyse(text,rows,base,rules) {
     const x=result[k-1], y=result[k];
     if(x.selected && y.selected && x.j===y.i && /^[^\p{L}\p{N}]*[扣叩][^\p{L}\p{N}]*$/u.test(text.slice(x.end,y.start)))y.start=x.end;
   }
-  result.stats={chapters,interval,runs};
+  result.stats={chapters,interval,runs,numbers:[...numbers]};
   return result;
 }
 
@@ -1188,8 +1189,9 @@ function retitle() {
   }
   return map;
 }
-async function cleanEpub() {
-  // 每次匯出都重新解析，讓匯出前改了勾選也不會疊加刪除。
+// 依目前勾選刪除各章及目錄的文字，傳回有改動的檔案（名稱 → 新內容）。
+function applyEpub() {
+  // 每次都從目前內容重新解析，讓匯出前改了勾選也不會疊加刪除。
   const docs=epub.chapters.map(c=>page(c.src)), {segs}=extract(docs);
   const chosen=hits.filter(h=>h.selected), cuts=new Map(), changed=new Set();
   let k=0;
@@ -1231,6 +1233,12 @@ async function cleanEpub() {
     }
     if(fixed)out.set(t.name,serial(t.src,doc));
   }
+  return out;
+}
+async function cleanEpub() {
+  const out=applyEpub();
+  // 前幾輪「清除後再掃描」已改動的檔案，這一輪沒再改也要寫入。
+  for(const c of [...epub.chapters,...epub.tocs])if(c.edited && !out.has(c.name))out.set(c.name,c.src);
   const files=[];
   for(const f of epub.files){
     if(!out.has(f.name)){files.push(f);continue}
@@ -1264,7 +1272,7 @@ function el(tag,cls='',value='') {
 function update() {
   const n=hits.filter(h=>h.selected).length;
   $('summary').textContent='已選 '+n+' / '+hits.length+' 處';
-  $('status').textContent=n?(epub?'將另存清理後的 EPUB 副本，原檔不變。':'將另存 UTF-8 副本，原檔不變。'):'未選取任何項目，匯出時會保留全文。';
+  $('status').textContent=n?(epub?'將另存清理後的 EPUB 副本，原檔不變。':'將另存 UTF-8 副本，原檔不變。'):round>1?'這一輪沒有勾選。匯出時仍包含前幾輪的清除。':'未選取任何項目，匯出時會保留全文。';
   $('batch').textContent=visible.every(h=>h.selected)?'取消此類勾選':'勾選此類全部';
   $('batch').hidden=filter==='all'||!visible.length;
   $('restore').hidden=!hits.length;
@@ -1405,7 +1413,7 @@ async function openFile(file,encoding='utf-8') {
   }
   if(!text.trim()) return notice('檔案是空白的，請選擇有內容的 TXT。');
   if(text.includes('\0')) return notice('檔案含有非文字資料，請先另存為 UTF-8 純文字。');
-  hits=scan(text,rules);
+  hits=scan(text,rules);round=1;
   $('name').textContent=file.name;
   encodingLabel=(epub?'EPUB　·　'+epub.chapters.length+' 個內容檔':encoding.toUpperCase())+'　·　'+text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit();
   $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
@@ -1427,7 +1435,7 @@ document.ondrop=e=>{
 };
 $('reset').onclick=()=>{
   confirmed.clear();
-  source=null; text=''; hits=[]; visible=[]; bom=false; epub=null;
+  source=null; text=''; hits=[]; visible=[]; bom=false; epub=null; round=1;
   $('list').replaceChildren(); $('name').textContent=''; $('meta').textContent='';
   $('group').replaceChildren();group='';
   $('review').hidden=true; $('start').hidden=false;notice('');$('choose').focus();
@@ -1444,6 +1452,34 @@ async function download(blob,name) {
   document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
+// 清除後再掃描：把這一輪勾選的刪除套用到書稿，再掃描一次清理後的文字。
+// 上一輪取消勾選的「建議清除」換算到新位置，那段文字再被標出時保持不勾選。匯出時包含每一輪的清除。
+let round=1;
+$('again').onclick=()=>{
+  const cut=hits.filter(h=>h.selected);
+  if(!cut.length)return notice('還沒有勾選任何項目。勾選要清除的文字後，再按「清除後再掃描」。');
+  const kept=[];
+  let shift=0, k=0;
+  for(const h of hits)if(!h.selected && h.kind==='ad'){
+    while(k<cut.length && cut[k].end<=h.start){shift+=cut[k].end-cut[k].start;k++}
+    kept.push([h.start-shift,h.end-shift,text.slice(h.start,h.end)]);
+  }
+  if(epub){
+    const out=applyEpub();
+    for(const c of [...epub.chapters,...epub.tocs])if(out.has(c.name)){c.src=out.get(c.name);c.edited=true}
+    text=extract(epub.chapters.map(c=>page(c.src))).text;
+  }else text=clean(text,hits);
+  // 上一輪學到的群號（來源廣告已刪）沿用到這一輪。
+  hits=scan(text,rules.map(r=>confirmed.has(r.value)?{...r,confirmed:true}:r),hits.stats.numbers);
+  // 和上一輪選擇保留的文字重疊的標記，預設不勾選。
+  const keep=kept.filter(([a,b,s])=>text.slice(a,b)===s);
+  for(const h of hits)if(keep.some(([a,b])=>h.start<b && h.end>a))h.selected=false;
+  round++;
+  encodingLabel=encodingLabel.replace(/[\d,]+ [行段]$/,text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit());
+  filter='all';group='';render();
+  notice('第 '+round+' 輪：已清除上一輪勾選的 '+cut.length+' 處，下面是清理後文字重新掃描的結果。匯出時會包含每一輪的清除；想從頭再來，請關閉書稿後重新載入原檔。');
+  window.scrollTo(0,0);
+};
 $('save').onclick=async()=>{
   $('save').disabled=true;
   try {
