@@ -193,11 +193,11 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <script>
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
-const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨oOＯОо',
-  '一壹幺衣依医醫妖腰➊','二贰貳两兩儿兒洱珥Ⅱ','三叁叄參仨彡散ⅢՅ氵',
+const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆oOＯОо',
+  '一壹幺衣依医醫妖腰➊','二贰貳两兩儿兒洱珥Ⅱ','三叁叄參仨彡散伞傘ⅢՅ氵Зз',
   '四肆驷駟寺泗','五伍武午舞无無吾唔妩嫵鹉鵡捂侮',
-  '六陆陸溜留遛柳流刘劉浏瀏瘤馏餾б','七柒妻期砌起启欺凄淒沏➆շ',
-  '八捌岜芭巴吧笆罢罷扒霸','九玖久酒舅就旧舊镹奺韭灸韮'];
+  '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾бБ','七柒妻期砌起启欺凄淒沏➆շ',
+  '八捌岜芭巴吧笆罢罷扒霸','九玖久酒舅就旧舊镹奺韭灸韮氿'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
 // 文字與數字。ˇ、〻 等修飾字母常被插在廣告字之間，當作符號略過。
 const word = /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]/u;
@@ -607,7 +607,12 @@ function digitOf(c) {
   const d=digits.get(c);
   if(d)return d;
   const n=/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC');
-  return [...n].map(x=>digits.get(x)||x).join('').replace(/\D/g,'');
+  const s=[...n].map(x=>digits.get(x)||x).join('').replace(/\D/g,'');
+  if(s || !/\p{Nd}/u.test(c))return s;
+  // 其他文字的數字（泰盧固文 ౦ 等）：0 至 9 連續排列，往前數到組首即得數值。
+  let k=0;
+  while(k<9 && /\p{Nd}/u.test(String.fromCodePoint(c.codePointAt(0)-k-1)))k++;
+  return String(k);
 }
 function digitRuns(t) {
   const out=[];
@@ -617,7 +622,8 @@ function digitRuns(t) {
     if(d){
       if(!cur)out.push(cur={s:'',at:[]});
       for(const x of d){cur.s+=x;cur.at.push(k)}
-    }else if(word.test(t[k]))cur=null;
+    // 夾在數字之間的單個英文字母（105Ｕ885）當作干擾符號。
+    }else if(word.test(t[k]) && !(cur && /^[a-z]$/i.test(t[k].normalize('NFKC')) && digitOf(t[k+1]||'')))cur=null;
   }
   return out;
 }
@@ -628,8 +634,9 @@ function learn(rules) {
     for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
   return found;
 }
-const lead=/(?:(?:后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 const trail=/^(?:日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
+const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來加进進]入?)?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙]|qun)?[号號]?$/i;
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
 // 完全相符，或只多插了一個重複數字（7105588590 → 710588590）。
 function places(s,num) {
@@ -652,6 +659,8 @@ function knownNumbers(t,numbers,whole) {
         if(word.test(t[k])){s=t[k]+s;at.unshift(k)}
       const m=s.match(lead);
       if(m?.[0])a=at[s.length-m[0].length];
+      // 段首到號碼之間全是加群字眼（追(新;来”叩\叩）時，即使夾著引號也一併刪除。
+      if(a>0 && !/[。！？!?…]/.test(t.slice(0,a)) && head.test(t.slice(0,a).replace(/[^\p{L}\p{N}]/gu,'')))a=0;
       s='';at=[];
       for(let k=b;k<t.length && s.length<24 && !stop.test(t[k]);k++)
         if(word.test(t[k])){s+=t[k];at.push(k)}
@@ -843,6 +852,11 @@ function analyse(text,rows,base,rules) {
   candidates.sort((a,b)=>Number(!!b.custom)-Number(!!a.custom) || (a.end-a.start)-(b.end-b.start));
   for(const x of candidates)if(!x.selected)take(x);
   result.sort((a,b)=>a.start-b.start);
+  // 兩處廣告之間只隔著一個「扣」或「叩」（扣”裙…）時，連同那個字一併刪除。
+  for(let k=1;k<result.length;k++){
+    const x=result[k-1], y=result[k];
+    if(x.selected && y.selected && x.j===y.i && /^[^\p{L}\p{N}]*[扣叩][^\p{L}\p{N}]*$/u.test(text.slice(x.end,y.start)))y.start=x.end;
+  }
   result.stats={chapters,interval,runs};
   return result;
 }
