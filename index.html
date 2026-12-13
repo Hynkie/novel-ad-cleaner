@@ -180,7 +180,7 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <label class="checkLine"><input type="checkbox" id="variants"><span id="variantHint"></span></label>
 <div id="examples" aria-live="polite"></div>
 <div class="actionRow"><button class="solid" id="remember">加入廣告規則</button><button class="plain" id="protect">永遠忽略</button><button id="clearEntry">清空輸入</button></div>
-<p class="quiet" style="margin-top:8px">廣告規則會預選完整相符的文字。規則含 8 位以上的群號時，書中同一號碼的其他寫法也會自動標出。「永遠忽略」會保護原字串，優先於其他規則。</p>
+<p class="quiet" style="margin-top:8px">廣告規則會預選完整相符的文字。規則或本書明確的加群廣告含 8 位以上的號碼時，書中同一號碼的其他寫法也會自動標出。「永遠忽略」會保護原字串，優先於其他規則。</p>
 <p id="feedback" role="status"></p>
 </div>
 <section class="library">
@@ -212,7 +212,8 @@ function suffix(t) {
     const c=t[k];
     const part=digits.get(c) || (/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC'));
     for (const ch of part.toLowerCase()) {
-      if (word.test(ch)) {flat+=ch; at.push(k)}
+      const x=digits.get(ch)||ch;
+      if (word.test(x)) {flat+=x; at.push(k)}
     }
   }
   const sig=flat.match(/(?:[长長][腿蹆]\d{0,4}[老佬]\d{0,4}[啊阿]\d{0,4}姨\d{0,4}[整证證]\d{0,4}理(?:[长長]腿老阿姨追[雯文])?|[长長]腿老阿姨追[雯文])$/);
@@ -221,6 +222,9 @@ function suffix(t) {
     if (/[×\-－~～]/.test(t[start-1])) start--;
     return {start,reason:/^第.{1,12}章/.test(t)?'章名後的整理署名':'段尾追文水印'};
   }
+  const crew=t.match(/[\s　]{2,}((?:\S[\s　]?){2,14})$/u);
+  if (crew && /^\S{0,6}(?:[资資]源[组組群站]|[书書]屋|[书書]城)(?:[制製]作|整理|整合)?[?？]?$/u.test(crew[1].replace(/[\s　]/g,'')))
+    return {start:crew.index,reason:'整理者署名'};
   const m=flat.match(tailCode);
   if (!m) return;
   let start=at[m.index];
@@ -243,7 +247,7 @@ function scan(text,rules=[]) {
   const field = '[^0-9\\s]{1,2}';
   const serial = new RegExp('^([+*『·斓斕ゞ\uE000-\uF8FF]?)\\d{4}'+field+'\\d{2}'+field+'\\d{4}'+field+'\\d{2}'+field+'\\d{2}');
   const num = '[0-9零〇一二三四五六七八九幺两兩壹貳贰叁參肆伍陸陆柒捌玖]';
-  const group = new RegExp('^(?:'+sig+'|加入?|可加|歡迎加入|欢迎加入|管理|讀者|读者|企[鹅鵝]|[鹅鵝]|肉文|海棠|popo)?\\s*(?:q(?:\\s*q)?(?:\\s*[群羣裙])?|[群羣裙]|qun|微[信訊])(?:\\s*[号號])?[\\s:：·.\\-_/]*('+num+'(?:[\\s·.◆*\\-_/]*'+num+'){5,11})(?!\\d)','i');
+  const group = new RegExp('^[(\\[【]?(?:'+sig+'|加入?|可加|歡迎加入|欢迎加入|管理|讀者|读者|企[鹅鵝]|[鹅鵝]|肉文|海棠|popo|[资資]源)?\\s*(?:q(?:\\s*q)?(?:\\s*[群羣裙])?|[群羣裙]|qun|微[信訊])(?:\\s*[号號])?[\\s:：·.\\-_/]*('+num+'(?:[\\s·.◆*\\-_/]*'+num+'){5,11})(?!\\d)','i');
   const day = new RegExp('^日更'+num+'{8,11}[,，]');
   const divider = /^[━─◆=*—-]{6,}$/;
   const byTeam = /^本[书書文].{0,18}(?:為您|为您|為你|为你)?整理[。！!]?$/;
@@ -273,6 +277,8 @@ function scan(text,rules=[]) {
       const nextWord=g[1].match(/^([\d\s·.◆*_/\\-]{6,})([一二三四五六七八九]+)$/);
       if (nextWord && s.length>n) n-=nextWord[2].length;
       if (/^裙/.test(s) && /[噺玟]/.test(s[n])) n++;
+      const more=s.slice(n).match(/^(?:\s*[、,，/]\s*\d{6,12})*\s*[)\]】]?\s*$/);
+      if (more && s.length<100) n+=more[0].length;
       if (/^qun[\u4e00-\u9fff]{9}兰/i.test(s) && /^兰(?=\p{Script=Han})/u.test(s.slice(n))) n++;
       return [n,'ad','群號或聯絡方式'];
     }
@@ -355,6 +361,23 @@ function scan(text,rules=[]) {
     const kind=known?'ad':'check', reason=known?'與加群廣告相同的號碼':'疑似重複數字的變形群號';
     if (start) add(i,i,kind,reason,offset+start,offset+t.length);
     else add(i,i,kind,reason);
+  }
+  // 書末宣傳區：從最後一段往上，連續都是加群、資源及版權聲明的段落。至少三段有號碼才預先勾選。
+  const strong=/公[众眾][号號]|[资資]源[群羣裙]|qq[群羣裙]|[进進加串分][群羣裙]|[群羣裙][号號]|月[费費][群羣裙]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作/i;
+  const weak=/[群羣裙]|[资資]源|[书書]源|找[书書]|[广廣]播[剧劇]|qq|微信|威芯|vx/i;
+  let from=-1, lines=0, sure=0, codes=0;
+  for (let i=rows.length-1;i>=0 && lines<60;i--) {
+    const t=at(i).normalize('NFKC').replace(/\s/g,'');
+    if (!t) continue;
+    const code=digitRuns(t).some(r=>r.s.length>=8), hint=strong.test(t);
+    if (!code && !hint && !weak.test(t) && word.test(t)) break;
+    lines++; from=i;
+    if (code) codes++;
+    if (code || hint) sure++;
+  }
+  if (from>=0 && sure>=3 && sure*2>=lines) {
+    for (let k=hits.length-1;k>=0;k--) if (hits[k].i>=from) hits.splice(k,1);
+    add(from,rows.length-1,codes>=3?'ad':'check','書末宣傳區');
   }
   // 大量變體並存時，另列極少見、緊接代詞的兩字段首，交由讀者核對。
   if (brand.size>=5) {
@@ -498,7 +521,8 @@ function chapterIndex(book) {
 function digitOf(c) {
   const d=digits.get(c);
   if(d)return d;
-  return (/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC')).replace(/\D/g,'');
+  const n=/[\u0000-\u007f\u3400-\u9fff]/.test(c)?c:c.normalize('NFKC');
+  return [...n].map(x=>digits.get(x)||x).join('').replace(/\D/g,'');
 }
 function digitRuns(t) {
   const out=[];
@@ -519,7 +543,7 @@ function learn(rules) {
     for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
   return found;
 }
-const lead=/(?:(?:后续|後續|追文|追更|看最新|更多|h文追新|追新|吃肉)?(?:本文)?(?:[来來加进進入]入?)?(?:扣扣|叩叩|扣|叩|[抠摳]|企[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:后续|後續|追文|追更|看最新|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來加进進入]入?)?(?:扣扣|叩叩|扣|叩|[抠摳]|企[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 const trail=/^(?:日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
 // 完全相符，或只多插了一個重複數字（7105588590 → 710588590）。
@@ -549,6 +573,8 @@ function knownNumbers(t,numbers,whole) {
       const n=s.match(trail);
       if(n?.[0])b=at[n[0].length-1]+1;
       while(a>0 && edge.test(t[a-1]))a--;
+      const gap=t.slice(0,a).match(/[\s.?？′`]*$/)[0];
+      if(gap && (gap.length===a || /[。！？!?…”」』~～]/.test(t[a-gap.length-1])))a-=gap.length;
       while(b<t.length && (edge.test(t[b]) || /[!?]/.test(t[b])))b++;
       // 前後只剩符號時刪到段首或段尾。整段沒有句子標點（例如書末宣傳）時整段刪除。
       if(plain.test(t.slice(b)))b=t.length;
@@ -556,7 +582,14 @@ function knownNumbers(t,numbers,whole) {
       if(whole && t.length<=80 && !/[。！？!?…“”「」『』]/.test(t.slice(0,a)+t.slice(b))){a=0;b=t.length}
       found.push([a,b,num]);
     }
-  return found;
+  found.sort((x,y)=>x[0]-y[0]);
+  const out=[];
+  for(const f of found){
+    const last=out.at(-1);
+    if(last && (f[0]<=last[1] || plain.test(t.slice(last[1],f[0]))))last[1]=Math.max(last[1],f[1]);
+    else out.push(f);
+  }
+  return out;
 }
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
 function analyse(text,rows,base,rules) {
@@ -564,7 +597,11 @@ function analyse(text,rows,base,rules) {
   const starts=new Set(findHeadings(text).map(x=>x.start));
   let chapters=0;
   const byLine=new Map(base.map(h=>[h.i,h]));
-  const compiled=rules.filter(r=>r.value).map(prepare), numbers=learn(compiled), known=[];
+  const compiled=rules.filter(r=>r.value).map(prepare), mine=learn(compiled), numbers=new Set(mine), known=[];
+  // 本書內已確定的廣告也提供號碼，同一號碼的其他寫法一併標出。
+  for(const h of base)if(h.kind==='ad')
+    for(const piece of text.slice(h.start,h.end).split(/[、，,;；/\r\n]|\s{2,}/))
+      for(const run of digitRuns(piece))if(run.s.length>=8 && run.s.length<=12)numbers.add(run.s);
   function collect(key,x) {
     if(!groups.has(key))groups.set(key,{chapters:new Set(),members:[]});
     const g=groups.get(key);
@@ -639,7 +676,8 @@ function analyse(text,rows,base,rules) {
       if(start && start[0].length<t.length && !/[，。！？、]/.test(start[0]))part(0,start[0].length,false);
     }
     for(const [a,b,num] of numbers.size?knownNumbers(t,numbers,!title):[])
-      known.push(span(a,b,'已知群號 '+num+' 的變形寫法',{custom:true,kind:'ad',selected:true}));
+      known.push(mine.has(num)?span(a,b,'已知群號 '+num+' 的變形寫法',{custom:true,kind:'ad',selected:true}):
+        span(a,b,'與書中廣告相同的號碼 '+num,{kind:'ad',selected:true}));
     if(!compiled.length) continue;
     const cache={};
     for(const rule of compiled) {
@@ -696,10 +734,10 @@ function analyse(text,rows,base,rules) {
   // 已知群號與內建偵測重疊時合併成一處，避免只刪掉一半。
   for(const k of known)for(const h of base)
     if(h.kind==='ad' && h.start<k.end && h.end>k.start){
-      k.start=Math.min(k.start,h.start);k.end=Math.max(k.end,h.end);
-      k.i=Math.min(k.i,h.i);k.j=Math.max(k.j,h.j);
+      if(h.j>h.i){k.inside=true;break}
+      k.start=Math.min(k.start,h.start);k.end=Math.max(k.end,h.end);k.reason=h.reason;delete k.custom;
     }
-  for(const x of known)take(x);
+  for(const x of known)if(!x.inside)take(x);
   for(const x of base)take(x);
   // 一段文字若同時符合整行異常與局部異常，先保留範圍較小的標記。
   candidates.sort((a,b)=>Number(!!b.custom)-Number(!!a.custom) || (a.end-a.start)-(b.end-b.start));
