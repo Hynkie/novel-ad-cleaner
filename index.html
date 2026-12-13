@@ -219,7 +219,7 @@ function suffix(t) {
   const sig=flat.match(/(?:[长長][腿蹆]\d{0,4}[老佬]\d{0,4}[啊阿]\d{0,4}姨\d{0,4}[整证證]\d{0,4}理(?:[长長]腿老阿姨追[雯文])?|[长長]腿老阿姨追[雯文])$/);
   if (sig) {
     let start=at[sig.index];
-    if (/[×\-－~～]/.test(t[start-1])) start--;
+    if (/[×*＊\-－~～]/.test(t[start-1])) start--;
     return {start,reason:/^第.{1,12}章/.test(t)?'章名後的整理署名':'段尾追文水印'};
   }
   const crew=t.match(/[\s　]{2,}((?:\S[\s　]?){2,14})$/u);
@@ -596,19 +596,27 @@ function findHeadings(book){
     if(!m)continue;
     const item={start,title,row,number:chapterNumber(m[2]),style:m[1]+m[3].trim()};
     const last=numbered.at(-1);
-    if(last && row===last.row+1)last.list=item.list=true;
+    // 緊接著重複同一編號的章名（「1. 重逢2417字」再接「1. 重逢」）算同一章，顯示較短的一行。
+    if(last && row===last.row+1 && item.number===last.number && item.style===last.style){
+      if(title.length<last.title.length)last.title=title;
+      last.row=row;continue;
+    }
+    if(last && row===last.row+1 && item.number===last.number+1)last.list=item.list=true;
     numbered.push(item);
   }
-  const series=[];
-  let prev;
+  // 至少連續三個編號才算章名系列，章內的「1.」「2.」小節不算。中間夾著以數字開頭的雜行時不中斷。
+  const series=[], next=(a,b)=>a && b.style===a.style && b.number===a.number+1;
+  let prev, run=[];
   for(const item of numbered){
     if(item.list)continue;
-    if(prev && item.style===prev.style && item.number===prev.number+1){
-      if(series.at(-1)!==prev)series.push(prev);
-      series.push(item);
+    if(next(run.at(-1),item))run.push(item);
+    else if(next(prev,item)){
+      if(run.length>=3)series.push(...run);
+      run=[prev,item];
     }
     prev=item;
   }
+  if(run.length>=3)series.push(...run);
   // 書中也有正式章名時，編號系列要比正式章名多才採用，避免把正文清單當章名。
   if(!formal || series.length>titles.length)titles.push(...series);
   return titles.sort((a,b)=>a.start-b.start);
@@ -663,8 +671,8 @@ function learn(rules) {
     for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
   return found;
 }
-const lead=/(?:(?:后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
-const trail=/^(?:日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
+const lead=/(?:(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const trail=/^(?:(?:qun|[群羣裙])[内內]?(?=求[文雯纹]|催更)|求[文雯纹]|催更|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文)|本文|整理(?:于.{1,8}?日)?|[制製]作)+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來加进進]入?)?(?:扣扣|叩叩|扣|叩|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙]|qun)?[号號]?$/i;
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
 // 完全相符，或只多插了一個重複數字（7105588590 → 710588590）。
