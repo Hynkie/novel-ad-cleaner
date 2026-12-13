@@ -82,6 +82,7 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
 .ruleFrom{font-weight:500;font-size:13px;color:var(--green);border:1px solid var(--line);background:white;padding:3px 8px;margin-top:7px}
 .quote{user-select:text;cursor:text}.hit>div:last-child{min-width:0}
 .proof{font-size:12px;padding:2px 6px;color:#415777;background:#edf0f6;border-radius:4px}
+.other{text-decoration:underline dashed #b08a3a;text-decoration-thickness:1.5px;text-underline-offset:4px}
 #bar{z-index:2}
 dialog{background:var(--paper);color:var(--ink);border:none;width:min(760px,94vw);padding:0;border-radius:16px;max-height:91vh;max-height:91dvh;box-shadow:0 16px 72px #102d2333}
 dialog::backdrop{background:rgba(18,38,32,.45)}
@@ -759,7 +760,12 @@ const past=(t,k)=>k+(t.codePointAt(k)>0xffff?2:1);
 function learn(rules) {
   const found=new Set();
   for(const r of rules)if(r.mode!=='ignore')
-    for(const run of digitRuns(r.value))if(run.s.length>=8)found.add(run.s);
+    for(const run of digitRuns(r.value)){
+      if(run.s.length>=8 && run.s.length<=12)found.add(run.s);
+      // 一條規則裡用「、」等隔開的兩個號碼（【924225301、936780496】）分開記住。
+      else if(run.s.length>12)for(const part of r.value.split(/[、，,；;\/]+/))
+        for(const x of digitRuns(part))if(x.s.length>=8 && x.s.length<=12)found.add(x.s);
+    }
   return found;
 }
 const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多|h文追新|追新|吃肉|接待)?(?:本文)?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:[资資]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)?(?:[群羣裙峮郡]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|管理[号號]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
@@ -1324,8 +1330,11 @@ function render() {
     info.append(el('div','reason',label+' · '+h.reason));
     if(h.repeat)info.firstChild.append(' ',el('span','proof','重複於 '+h.coverage+' 章'));
     if(h.custom && !h.reason.startsWith('個人'))info.firstChild.append(' ',el('span','proof','符合個人規則'));
-    quote.append((left.length===72?'…':'')+left,el('mark','',text.slice(h.start,h.end).replace(/\r?\n$|\r$/,'')));
-    if(!whole) quote.append(right+(right.length===72?'…':''));
+    // 同一行的其他標記（一句裡有兩處群號）在前後文畫虛線，並註明另有卡片，免得以為漏刪。
+    const others=hits.filter(o=>o!==h && o.i<=h.j && o.j>=h.i).length;
+    if(others)info.firstChild.append(' ',el('span','proof','同一'+unit()+'還有 '+others+' 處標記（虛線）'));
+    quote.append(left.length===72?'…':'',...marked(h.start-left.length,h.start,h),el('mark','',text.slice(h.start,h.end).replace(/\r?\n$|\r$/,'')));
+    if(!whole) quote.append(...marked(h.end,h.end+right.length,h),right.length===72?'…':'');
     const edit=el('button','ruleFrom','設為規則');
     edit.onclick=()=>{
       const sel=window.getSelection();
@@ -1341,6 +1350,21 @@ function render() {
   }
   list.append(result);
   update();
+}
+// 把 text 的 from 至 to 切成文字與其他標記（虛線），只顯示原文。
+function marked(from,to,self) {
+  const out=[];
+  let p=from;
+  for(const o of hits) {
+    if(o===self || o.end<=p || o.start>=to)continue;
+    const a=Math.max(p,o.start), b=Math.min(to,o.end);
+    if(a>p)out.push(text.slice(p,a));
+    const span=el('span','other',text.slice(a,b));
+    span.title='另一處標記，有自己的卡片';
+    out.push(span);p=b;
+  }
+  if(p<to)out.push(text.slice(p,to));
+  return out;
 }
 $('restore').onclick=()=>{for(const h of hits) h.selected=h.kind==='ad';render()};
 $('batch').onclick=()=>{
