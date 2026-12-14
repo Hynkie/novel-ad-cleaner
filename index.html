@@ -555,25 +555,26 @@ function scan(text,rules=[],seed=[]) {
       if (h) h.odd=true;
     }
   });
-  // 書末宣傳區：從最後一段往上，連續都是加群、資源及版權聲明的段落。至少三段有號碼才預先勾選。
+  // 書末宣傳區：從最後一段往上，連續都是加群、資源及版權聲明的段落。至少有三個號碼才預先勾選。
   // 書首也一樣，從第一段往下（强鹿小说群：、免费资源一群…、本作品来自互联网…）。夾著號碼的長段正文不算。
-  const strong=/公[众眾][号號]|[资資]源[群羣裙峮]|qq[群羣裙峮]|[进進加串分][群羣裙峮]|[群羣裙峮][号號]|月[费費][群羣裙峮]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作/i;
+  const strong=/公[众眾][号號]|[资資]源[群羣裙峮]|qq[群羣裙峮]|[进進加串分][个個]?[群羣裙峮]|[群羣裙峮][号號]|月[费費][群羣裙峮]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作/i;
   const weak=/[群羣裙峮]|[资資]源|[书書]源|找[书書]|[广廣]播[剧劇]|qq|微信|威芯|vx/i;
   for (const [first,step,reason] of [[rows.length-1,-1,'書末宣傳區'],[0,1,'書首宣傳區']]) {
     let from=-1, lines=0, sure=0, codes=0;
     for (let i=first;i>=0 && i<rows.length && lines<60;i+=step) {
       const t=at(i).normalize('NFKC').replace(/\s/g,'');
       if (!t) continue;
-      const code=digitRuns(t).some(r=>r.s.length>=8), hint=strong.test(t);
+      const code=digitRuns(t).filter(r=>r.s.length>=8).length, hint=strong.test(t);
       if (!code && !hint && !weak.test(t) && word.test(t)) break;
       if (!hint && t.length>60 && (t.match(/[,，。!！?？]/g)||[]).length>=3) break;
       lines++; from=i;
-      if (code) codes++;
+      codes+=code;
       if (code || hint) sure++;
     }
     const [a,b]=step<0?[from,rows.length-1]:[0,from];
+    // 號碼按出現次數計算。每行都是廣告時兩行也算（同一句加群廣告在一行裡重複幾十次）。
     // 只是待確認時，不覆蓋區內已確定的廣告。
-    if (from>=0 && sure>=3 && sure*2>=lines && (codes>=3 || !hits.some(h=>h.i>=a && h.i<=b && h.kind==='ad'))) {
+    if (from>=0 && (sure>=3 || sure>=2 && sure===lines && codes>=3) && sure*2>=lines && (codes>=3 || !hits.some(h=>h.i>=a && h.i<=b && h.kind==='ad'))) {
       for (let k=hits.length-1;k>=0;k--) if (hits[k].i>=a && hits[k].i<=b) hits.splice(k,1);
       add(a,b,codes>=3?'ad':'check',reason);
     }
