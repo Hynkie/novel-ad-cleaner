@@ -579,6 +579,41 @@ function scan(text,rules=[],seed=[]) {
         add(i,i,'check','罕見段首，請確認是否為人名',start,start+2);
     });
   }
+  // 一個章名有多個章號時只保留「第N章」（chapter N）。須在全書成系列出現，單一章名不改：
+  // 前面轉載者加的「第0097章 第96章」、單獨一行的「第0096章」再接「第95 章」（後一個相同或少一至三才算），
+  // 以及「第01章 | 0001 【001】想要亲妹妹」「第001章- 01相遇」後面與章號相同的數字（作者筆誤差一至三也算）。
+  const chapterTag=/^(?:第\s*([0-9零〇一二三四五六七八九十百千]+)\s*[章回]|chapter\s*(\d+)\b)/i;
+  const tagNumber=m=>chapterNumber(m[1]||m[2]), behind=(a,b)=>a-b>=0 && a-b<=3;
+  const doubled=[], numbered=[];
+  let tagged=0;
+  rows.forEach(({raw,start},i)=>{
+    const t=raw.trim(), m=t.length<=80 && t.match(chapterTag);
+    if(!m)return;
+    tagged++;
+    const lead=start+raw.length-raw.trimStart().length;
+    let n=tagNumber(m), p=m[0].length;
+    if(!t.slice(p).trim()){
+      // 中間只隔著空行或群號廣告行（qun545191977）。
+      let j=i+1;
+      while(j<rows.length && j<=i+3 && (!at(j) || !chapterTag.test(at(j)) && digitRuns(at(j)).some(r=>r.s.length>=8)))j++;
+      const next=at(j).match(chapterTag);
+      if(next && behind(n,tagNumber(next)))doubled.push([i,rows[i].start,rows[i].end]);
+      return;
+    }
+    const gap=t.slice(p).match(/^\s*(?:【[^】]{0,40}】\s*)?/)[0], second=t.slice(p+gap.length).match(chapterTag);
+    if(second && behind(n,tagNumber(second))){
+      doubled.push([i,lead,lead+p+t.slice(p).match(/^\s*/)[0].length]);
+      p+=gap.length+second[0].length;n=tagNumber(second);
+    }
+    const s=t.slice(p), sep=s.match(/^\s*(?:[-—:：·.、]\s*)?/)[0], token=/(?:[|｜]\s*)?(?:【(\d{1,4})】|(\d{1,4})(?!\d))\s*/y;
+    let q=sep.length, exact=true, x;
+    token.lastIndex=q;
+    while((x=token.exec(s)) && Math.abs(Number(x[1]||x[2])-n)<=3){exact&&=Number(x[1]||x[2])===n;q=token.lastIndex}
+    if(q>sep.length)numbered.push([i,lead+p+(/\S/.test(sep)?sep.length:Math.min(1,sep.length)),lead+p+q,exact]);
+  });
+  if(doubled.length>=3)for(const [i,a,b] of doubled)add(i,i,'ad','重複的章號',a,b);
+  const exact=numbered.filter(x=>x[3]).length;
+  if(exact>=3 && exact*2>=tagged)for(const [i,a,b] of numbered)add(i,i,'ad','重複的章號',a,b);
   return analyse(text,rows,hits,rules,seed);
 }
 function clean(text,hits) {
