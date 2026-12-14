@@ -331,6 +331,15 @@ function scan(text,rules=[],seed=[]) {
         add(i,i,'ad','轉載網頁的重複章名',s,s+t.length-c[4].length); continue;
       }
     }
+    // 抓書程式匯出的章節資料（0057,https://www.po18.tw/…,書名-C.TLAY,第五十一章…）：刪除序號、網址和書名欄，只留章名和正文。
+    // 書名欄後多出的欄位（夾著號碼水印）也刪到章名為止。
+    const csv=t.match(/^\d{1,5},https?:\/\/[^\s,]+,[^,]{1,80},/);
+    if (csv) {
+      let n=csv[0].length;
+      const k=t.indexOf(',',n), s=rows[i].start+raw.indexOf(t);
+      if (k>n && k-n<=30 && !heading.test(t.slice(n)) && heading.test(t.slice(k+1).trim())) n=k+1;
+      add(i,i,'ad','抓書程式的章節欄位',s,s+n);
+    }
     // 僅合併有分隔線（或位於檔首、空行後）、整理署名及聯絡資訊的宣傳區，不吞掉相鄰的版權或正文。
     const team = divider.test(t) && byTeam.test(at(i+1)) ? i+1 : !at(i-1) && byTeam.test(t) ? i : -1;
     if (team>=0) {
@@ -409,9 +418,12 @@ function scan(text,rules=[],seed=[]) {
     if (t.length<=30 && /^[簡简繁][體体]版/.test(t) && !/[。，！？“”「」]/.test(t)) {
       add(i,i,'ad','轉載版本標籤'); continue;
     }
+    if (stamped(t) && /^[公攻][^，。]{0,3}[号號]/.test(t)) {
+      add(i,i,'ad','轉載者的推文印記'); continue;
+    }
     // 原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。作者的求收藏、打賞等書訊屬於正文，不列出。
     const url=t.match(/(?:https?:\/\/|www\.)[a-z0-9\-._~:/?#@!$&'()*+,;=%]+/i);
-    if (url && !/[<>"']/u.test(t)) {
+    if (url && !csv && !/[<>"']/u.test(t)) {
       if (/(?:下[载載]自|(?:[备備]用|最新|永久|防[丢丟])(?:地址|[网網]址|域名)|[发發]布[页頁])[^。！？]{0,12}?[:：]?\s*$/.test(t.slice(0,url.index)) &&
           /^[\s/.。]*$/.test(t.slice(url.index+url[0].length)))
         add(i,i,'ad','下載站網址');
@@ -606,8 +618,8 @@ function scan(text,rules=[],seed=[]) {
   }
   // 書中宣傳區：段落有縮排的書裡，連續幾行沒有縮排的加群、資源及版權聲明（更多小说资源尽在强鹿小说群：／中转一群：…／本作品来自互联网…）。
   // 至少三行有號碼才刪除。有縮排的正文行一律不算。
-  const filled=rows.filter(r=>r.raw.trim());
-  if (filled.filter(r=>/^[\s　]/.test(r.raw)).length*2>filled.length) {
+  const filled=rows.filter(r=>r.raw.trim()), indentedBook=filled.filter(r=>/^[\s　]/.test(r.raw)).length*2>filled.length;
+  if (indentedBook) {
     let a=-1, b=-1, lines=0, sure=0, codes=0;
     const close=()=>{
       if (a>=0 && codes>=3 && sure*2>=lines && !hits.some(h=>h.j>h.i && h.i<=b && h.j>=a)) {
@@ -628,6 +640,12 @@ function scan(text,rules=[],seed=[]) {
       if (code || hint) sure++;
     }
     close();
+  }
+  // 段落有縮排的書裡，段首、縮排之前多出的一兩個字母（V 　　又不去澡堂）是轉載者加的雜字。全書三處以上才預先勾選。
+  if (indentedBook) {
+    const stray=[];
+    rows.forEach(({raw,start},i)=>{ const m=raw.match(/^[A-Za-z]{1,3}(?=[\s　]{2,}\S)/); if (m) stray.push([i,start,m[0].length]); });
+    for (const [i,s,n] of stray) add(i,i,stray.length>=3?'ad':'check','段首多出的字母',s,s+n);
   }
   // 大量變體並存時，另列極少見、緊接代詞的兩字段首，交由讀者核對。
   if (brand.size>=5) {
@@ -944,7 +962,9 @@ function knownNumbers(t,numbers,whole,script) {
         if(word.test(t[k])){s+=t[k];at.push(k)}
       const n=s.match(trail);
       if(n?.[0])b=at[n[0].length-1]+1;
-      while(a>0 && edge.test(t[a-1]))a--;
+      if(stamped(t.slice(b)))b=t.length;
+      // 往前只吃包住號碼的符號：遇到右括號（正文的「。）」、顏文字的「＼)」）就停，吃到號碼自己的左括號後也停（不吃前面的「～」）。
+      while(a>0 && edge.test(t[a-1]) && !/[)\]}）】〕〗》]/.test(t[a-1]) && !/[(\[{（【〔〖《]/.test(t[a]))a--;
       const gap=t.slice(0,a).match(/[\s.?？′`\p{N}]*$/u)[0];
       if(gap && (gap.length===a || /[。！？!?…”」』~～]/.test(t[a-gap.length-1])))a-=gap.length;
       while(b<t.length && (edge.test(t[b]) || /[!?]/.test(t[b])))b++;
@@ -956,7 +976,9 @@ function knownNumbers(t,numbers,whole,script) {
       // 段尾號碼前、句末標點之後的短字串夾著變形外文字母（ǬǪ綆新㪊、毎鈤追更þȫ海䉎）或加群用語時一併刪除。
       if(b===t.length && a>0){
         const k=Math.max(...[...'。！？!?…”」』~～—'].map(c=>t.lastIndexOf(c,a-1))), seg=t.slice(k+1,a);
-        if(k>=0 && seg.length<=16 && !/\p{N}/u.test(seg) && (/[^\P{L}\p{Script=Han}\x00-\x7f\uff00-\uffef]/u.test(seg) || pitch.test(seg) || disguised(seg,script()))){
+        // 顏文字（(/ω＼)）不算外文字母。
+        const bare=withoutFaces(seg);
+        if(k>=0 && seg.length<=16 && !/\p{N}/u.test(seg) && (/[^\P{L}\p{Script=Han}\x00-\x7f\uff00-\uffef]/u.test(bare) || pitch.test(bare) || disguised(bare,script()))){
           // 對白誤用「“」收尾（…一些。““ǪԚ）時保留第一個引號。
           const open=(t.slice(0,k+1).match(/“/g)||[]).length>(t.slice(0,k+1).match(/”/g)||[]).length;
           a=k+1+(open && seg[0]==='“');
@@ -980,6 +1002,8 @@ function knownNumbers(t,numbers,whole,script) {
   for(const f of out)if(/[:：]\s*$/.test(t.slice(0,f[0])) && /^[,，]/.test(t.slice(f[1])))f[1]++;
   return out;
 }
+// 轉載者的推文印記：日期時間後接「整（理）」，沒有句子標點（,公^Z^号婆·婆^推文20200604 14.43.54整、,2020*08*12 18*34*21整）。
+const stamped=s=>s.length<=48 && !/[。！？!?…“”「」『』]/.test(s) && /(?:19|20)\d\d\D{0,2}[01]\d\D{0,2}[0-3]\d/.test(s) && /(?:整理?|[制製]作)\s*$/.test(s);
 const promo=/书屋|书站|书库|书城|书阁|阅读|閱讀|加群|粉丝群|读者群|整理|校对|校對|制作|製作|资源|資源|追更|下载|发布|發佈|公众号|独家|更多好|首发|首發|水印|全文免费/;
 // 顏文字：括號裡有符號、沒有漢字和數字，括號外最多幾個符號（(づ╥﹏╥)づ、~ε?(?>  ? <) з）。不算異常符號。
 const faceShape=/[^\p{Script=Han}\p{N}]{0,5}[(（]([^()（）\p{Script=Han}\p{N}]{1,12})[)）][^\p{Script=Han}\p{N}]{0,5}/gu;
@@ -1240,6 +1264,9 @@ function analyse(text,rows,base,rules,seed=[]) {
   function upper(y) {
     const row=rows[y.i];
     if(!indented || !y.selected || y.i!==y.j || y.start!==row.start || !/^\S/.test(row.raw) || heading.test(row.raw.trim()))return null;
+    // 廣告後面是縮排或章名（V 　　又不去…、0057,…,第五十一章…）時，下面是新的一段，不是被切開的下半截。
+    const rest=text.slice(y.end,row.start+row.raw.length);
+    if(/^[\s　]+\S/.test(rest) || heading.test(rest.trim()))return null;
     let p=y.i-1;
     while(p>=0 && rows[p].raw.trim() && whole(p))p--;
     if(p<0 || !/^[\s　]/.test(rows[p].raw) || !rows[p].raw.trim() || heading.test(rows[p].raw.trim()))return null;
