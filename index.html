@@ -260,6 +260,13 @@ function scan(text,rules=[],seed=[]) {
   const crumb = /^(.{1,40}?)\s*<\s*([^<>]{1,60}?)\s*\(\s*([^()]{1,40}?)\s*\)\s*(\S.{0,39})$/;
   const popoBooks = new Set();
   if (/POPO原[創创]市集/i.test(text)) for (const {raw} of rows) { const m=raw.trim().match(popoTitle); if (m) popoBooks.add(m[2]+'\n'+m[3]); }
+  // 抓書程式匯出的書名欄（長的優先），用來認出漏了逗號的那幾行。
+  const csvTitles = [];
+  if (/^\s*\d{1,5},https?:\/\//m.test(text)) {
+    const seen=new Set();
+    for (const {raw} of rows) { const m=raw.trim().match(/^\d{1,5},https?:\/\/[^\s,]+,([^,]{1,80}),/); if (m && !heading.test(m[1].trim())) seen.add(m[1]); }
+    csvTitles.push(...[...seen].sort((a,b)=>b.length-a.length));
+  }
   const extra = /^(?:稳定日更|穩定日更|各种类型.{0,14}需求|各種類型.{0,14}需求|[^。！？，]{0,14}(?:日更|[废廢]文|找文|求更|po文)[^。！？，]{0,14})[，。！!]?$/iu;
   const brand = new Set(), numbers = new Set(), unlabelled = [];
   const at = i => rows[i]?.raw.trim() || '';
@@ -301,7 +308,8 @@ function scan(text,rules=[],seed=[]) {
     const raw=rows[i].raw, t=raw.trim();
     if (!t) continue;
     // 轉載網頁的章名區（第N章…<書名(作者)PO18 臉紅心跳、来源网址），下面緊接同一個章名時整區刪除。
-    if (heading.test(t)) {
+    // 網頁標題就在本行時，章名不必是「第N章」（1.不去找别人… <書名(作者)PO18 臉紅心跳）；前面夾著號碼等雜字（~一0八…~第一章 棠梨 <…）也算。
+    if (heading.test(t) || pageTitle.test(t)) {
       let p=i;
       while (p<i+3 && at(p+1) && !pageTitle.test(at(p))) p++;
       const m=at(p).match(pageTitle);
@@ -309,7 +317,8 @@ function scan(text,rules=[],seed=[]) {
         const e=/^来源网址/.test(at(p+1)) ? p+1 : p;
         let j=e+1;
         while (j<rows.length && !at(j)) j++;
-        if (at(j)===(p===i ? t.slice(0,m.index).trim() : t)) { add(i,e,'ad','轉載網頁的重複章名'); i=e; continue; }
+        const title=p===i ? t.slice(0,m.index).trim() : t;
+        if (at(j) && (at(j)===title || p===i && title.endsWith(at(j)))) { add(i,e,'ad','轉載網頁的重複章名'); i=e; continue; }
       }
     }
     // POPO 網頁的章名區（章名 < 書名 ( 作者 ) | POPO原創市集、来源网址、抓取標記 shuise），下面接著同一個章名時整區刪除。
@@ -333,9 +342,13 @@ function scan(text,rules=[],seed=[]) {
     }
     // 抓書程式匯出的章節資料（0057,https://www.po18.tw/…,書名-C.TLAY,第五十一章…）：刪除序號、網址和書名欄，只留章名和正文。
     // 書名欄後多出的欄位（夾著號碼水印）也刪到章名為止。
-    const csv=t.match(/^\d{1,5},https?:\/\/[^\s,]+,[^,]{1,80},/);
+    const csv=t.match(/^\d{1,5},https?:\/\/[^\s,]+,/);
     if (csv) {
+      // 書名欄有時漏了逗號（烟鬼（GL）第二十七章…）或整欄缺少（…,第六十一章…）。
       let n=csv[0].length;
+      const field=t.slice(n).match(/^[^,]{1,80},/), known=csvTitles.find(x=>t.startsWith(x,n));
+      if (known) { n+=known.length; if (t[n]===',') n++; }
+      else if (field && !heading.test(field[0].trim())) n+=field[0].length;
       const k=t.indexOf(',',n), s=rows[i].start+raw.indexOf(t);
       if (k>n && k-n<=30 && !heading.test(t.slice(n)) && heading.test(t.slice(k+1).trim())) n=k+1;
       add(i,i,'ad','抓書程式的章節欄位',s,s+n);
@@ -418,7 +431,7 @@ function scan(text,rules=[],seed=[]) {
     if (t.length<=30 && /^[簡简繁][體体]版/.test(t) && !/[。，！？“”「」]/.test(t)) {
       add(i,i,'ad','轉載版本標籤'); continue;
     }
-    if (stamped(t) && /^[公攻][^，。]{0,3}[号號]/.test(t)) {
+    if (stamped(t) && /^[,，]?[公攻][^，。]{0,3}[号號]/.test(t)) {
       add(i,i,'ad','轉載者的推文印記'); continue;
     }
     // 原作網址另列，預設保留，不把小說裡的「廣告」「資源」當推廣。作者的求收藏、打賞等書訊屬於正文，不列出。
@@ -640,6 +653,26 @@ function scan(text,rules=[],seed=[]) {
       if (code || hint) sure++;
     }
     close();
+  }
+  // 花邊框起的宣傳區（┉✧┉长腿老阿姨整理┉✧┉／更多好看小说尽在扣扣群…／┉✧┉婆婆推文┉✧┉）：上下兩條同樣的花邊夾著署名，中間有群號，整區刪除。
+  // 下花邊後面同一行接著的正文保留。
+  const frame=/^(\p{S}{3,})([^\s\p{S}]{1,16})\p{S}{3,}/u;
+  for (let i=0;i<rows.length;i++) {
+    const top=at(i).match(frame);
+    if (!top || top[0]!==at(i)) continue;
+    for (let j=i+1;j<=i+12 && j<rows.length;j++) {
+      const low=at(j).match(frame);
+      if (!low) continue;
+      const inside=rows.slice(i+1,j).map(r=>r.raw.normalize('NFKC').replace(/\s/g,''));
+      const signed=[top[2],low[2]].some(x=>promo.test(x) || /推文/.test(x));
+      if (low[1].slice(0,3)===top[1].slice(0,3) && signed && inside.some(x=>digitRuns(x).some(r=>r.s.length>=8)) && inside.some(x=>strong.test(x) || weak.test(x))) {
+        const raw=rows[j].raw, end=rows[j].start+raw.indexOf(low[0])+low[0].length, rest=!raw.slice(end-rows[j].start).trim();
+        for (let k=hits.length-1;k>=0;k--) if (hits[k].i>=i && hits[k].i<=j) hits.splice(k,1);
+        add(i,j,'ad','花邊框起的宣傳區',rows[i].start,rest?rows[j].end:end);
+        i=j;
+      }
+      break;
+    }
   }
   // 段落有縮排的書裡，段首、縮排之前多出的一兩個字母（V 　　又不去澡堂）是轉載者加的雜字。全書三處以上才預先勾選。
   if (indentedBook) {
@@ -1033,6 +1066,9 @@ function analyse(text,rows,base,rules,seed=[]) {
   // 號碼後緊接的諧音字（起、就、两）多半是正文，不算進號碼。
   const bare=(piece,run)=>{
     let n=run.s.length;
+    // 號碼括在括號裡（[qun8160①4831] 30.吃醋）時，括號後的數字是正文（章號），不算進號碼。
+    const close=piece.slice(run.at[0]).search(/[\]】）)〕]/), cut=close<0?-1:run.at.findIndex(x=>x>run.at[0]+close);
+    if(cut>=8 && /[\[【（(〔][^\]】）)〕]*$/.test(piece.slice(0,run.at[0])))n=cut;
     while(n>8 && /[\u3400-\u9fff]/.test(piece[run.at[n-1]]) && !/[零〇一二三四五六七八九壹贰貳叁參肆伍陆陸柒捌玖]/.test(piece[run.at[n-1]]))n--;
     return n;
   };
