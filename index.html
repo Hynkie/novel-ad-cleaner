@@ -1602,6 +1602,20 @@ function notice(message,enc=false) {
   $('warning').textContent=message;
   $('encoding').hidden=!enc;
 }
+// UTF-8 讀不了時，分別以 GBK 及 Big5 解碼，取常用字比例明顯較高的一種。兩者都不像就讓讀者選擇。
+function guessEncoding(bytes) {
+  const sample=bytes.subarray(0,400000);
+  const rate=enc=>{
+    let han=0, common=0;
+    for(const c of new TextDecoder(enc).decode(sample)){
+      const x=c.codePointAt(0);
+      if(x===0xfffd || x>=0x3400 && x<=0x9fff || x>=0xf900 && x<=0xfaff || x>=0x20000){han++; if(simpCommon.has(c) || tradCommon.has(c))common++}
+    }
+    return han>=20?common/han:0;
+  };
+  const gb=rate('gb18030'), big=rate('big5'), [best,top,other]=gb>=big?['gb18030',gb,big]:['big5',big,gb];
+  return top>=0.9 && top-other>=0.2?best:'';
+}
 async function openFile(file,encoding='utf-8') {
   if(!file || !$('review').hidden) return;
   const isEpub=/\.epub$/i.test(file.name);
@@ -1623,10 +1637,15 @@ async function openFile(file,encoding='utf-8') {
     if(file!==source) return;
     epub=book; text=book.text;
   }
-  else try {text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}
+  let guessed=false;
+  if(!isEpub)try {text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}
   catch {
-    $('encoding').value='';
-    return notice('無法以 '+encoding.toUpperCase()+' 讀取。請選擇原檔編碼，或另存 UTF-8 後再試。',true);
+    const guess=encoding==='utf-8'?guessEncoding(bytes):'';
+    try {if(!guess)throw 0; text=new TextDecoder(guess,{fatal:true}).decode(bytes); encoding=guess; guessed=true}
+    catch {
+      $('encoding').value='';
+      return notice('無法以 '+encoding.toUpperCase()+' 讀取。請選擇原檔編碼，或另存 UTF-8 後再試。',true);
+    }
   }
   // 零星的空字元（\0，下載或轉檔留下的）直接略過；很多個則多半不是純文字。
   const nul=(text.match(/\0/g)||[]).length;
@@ -1638,13 +1657,23 @@ async function openFile(file,encoding='utf-8') {
   encodingLabel=(epub?'EPUB　·　'+epub.chapters.length+' 個內容檔':encoding.toUpperCase())+'　·　'+text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit();
   $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
   filter='all';group='';render();
-  notice(epub?.skipped?epub.skipped+' 個內容檔無法解析，已原樣保留，沒有掃描。':nul?'已略過檔案中 '+nul+' 個空字元（\\0）。它不是文字，匯出的檔案不會保留。':'');
+  // 以 Big5 或 GBK 讀取時保留編碼選單，讀者看到亂碼可以隨時改選。
+  const legacy=encoding==='big5' || encoding==='gb18030', name=encoding==='big5'?'Big5':'GB18030 / GBK';
+  const auto=legacy?(guessed?'這份檔案不是 UTF-8，已自動判斷為 '+name+'。':'已以 '+name+' 讀取。')+'如果內容是亂碼，請改選原始編碼：':'';
+  notice([epub?.skipped?epub.skipped+' 個內容檔無法解析，已原樣保留，沒有掃描。':nul?'已略過檔案中 '+nul+' 個空字元（\\0）。它不是文字，匯出的檔案不會保留。':'',auto].filter(Boolean).join(' '),legacy);
+  if(legacy)$('encoding').value=encoding;
   $('start').hidden=true; $('review').hidden=false;
   window.scrollTo(0,0);
 }
 $('choose').onclick=()=>$('source').click();
 $('source').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-$('encoding').onchange=e=>{if(e.target.value)openFile(source,e.target.value)};
+// 自動判斷的編碼不對時，讀者改選後以新編碼重新載入同一份檔案。
+$('encoding').onchange=e=>{
+  const file=source, enc=e.target.value;
+  if(!enc || !file)return;
+  if(!$('review').hidden)$('reset').onclick();
+  openFile(file,enc);
+};
 document.ondragover=e=>{e.preventDefault();$('target').classList.add('over')};
 document.ondragleave=e=>{if(!e.relatedTarget)$('target').classList.remove('over')};
 document.ondrop=e=>{
