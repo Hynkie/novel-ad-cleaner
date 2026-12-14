@@ -47,6 +47,7 @@ del{background:#fce5da;text-decoration-thickness:1.5px;border-radius:3px;color:v
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--green);margin:5px 0 0;cursor:pointer}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;font-weight:600;color:#21644d;background:#e2f0e8}
 .tag.check{background:#faecd6;color:var(--gold)}.tag.info{background:#e8eef6;color:#425c80}
+.tag.leftover{background:#f6e4ec;color:#86385c}.hit.leftover{cursor:default}
 .place{font-size:13px;font-variant-numeric:tabular-nums;color:var(--dim);padding-top:5px}
 .reason{font-size:13px;color:var(--dim);margin-bottom:5px}
 .quote{font-family:"Songti TC","Songti SC","Noto Serif CJK TC",serif;font-size:17px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
@@ -1323,6 +1324,10 @@ function analyse(text,rows,base,rules,seed=[]) {
       // 句末標點後的「?」是轉載時的亂碼（了。”?海棠滋源…）。
       if(a>1 && /[?？]/.test(raw[a-1]) && /[。！？!?…”」』]/.test(raw[a-2]))a--;
       while(b<raw.length && (m=raw.slice(b,b+8).match(wrapR)))b+=m[0].length;
+      // 水印只含號碼的前半（WX：AC1⑧ 後接 ②97800⑼70）時，連同號碼其餘部分一起刪。
+      const figure=c=>c && !/\p{Script=Han}/u.test(c) && digitOf(c);
+      while(figure(raw[b-1]) && figure(raw[b]))b++;
+      while(figure(raw[a]) && figure(raw[a-1]))a--;
       spans.push([a,b]);
     }
     if(!spans.length)return;
@@ -1503,13 +1508,16 @@ function analyse(text,rows,base,rules,seed=[]) {
     if(mark && alone.get(mark[1])>=2){h.start=row.start+mark[0].length;h.end=Math.min(h.end,row.start+row.raw.length)}
   }
   // 廣告把一句話切成兩行（白茫茫的雪场❤ღ…／wx：…ღ❤，气温很低）：上一行刪到行尾、下一行從行首刪起，
-  // 剩下的以逗號等句中標點開頭時，連同換行一起刪，接回同一行。
+  // 剩下的以逗號、破折號等句中標點開頭，上一行又沒在句末標點結束時，連同換行一起刪，接回同一行。
+  // 上一行廣告後只剩一個句號（不轻小说由微博…为您整理。／更多文请…，以至于）時，句號屬於廣告，一起刪。
   const rowHead=new Map(result.filter(x=>x.selected && x.start===rows[x.i].start).map(x=>[x.i,x]));
   for(const h of result){
-    const row=rows[h.i], next=rows[h.i+1];
-    if(!h.selected || h.i!==h.j || !next || h.end>=row.end || h.end<row.start+row.raw.trimEnd().length || !text.slice(row.start,h.start).trim())continue;
+    const row=rows[h.i], next=rows[h.i+1], close=row.start+row.raw.trimEnd().length;
+    if(!h.selected || h.i!==h.j || !next || h.end>=row.end || h.end<close && !/^[。.]$/.test(text.slice(h.end,close)))continue;
+    const kept=text.slice(row.start,h.start).trim();
+    if(!kept || /[。！？!?…”」』]$/.test(kept))continue;
     const g=rowHead.get(h.i+1);
-    if(g && g.i===g.j && g.end<next.start+next.raw.trimEnd().length && /^[，,、；;：:]/.test(text.slice(g.end,next.end).trimStart()))h.end=row.end;
+    if(g && g.i===g.j && g.end<next.start+next.raw.trimEnd().length && /^(?:[，,、；;：:]|——)/.test(text.slice(g.end,next.end).trimStart()))h.end=row.end;
   }
   result.stats={chapters,interval,runs,numbers:[...numbers]};
   return result;
@@ -1735,7 +1743,8 @@ const hints={
   info:'可能是作者公告、原作網址或聯絡方式，預設保留。',
   repeat:'同一片段出現在至少三章。只因重複而標出的文字會保留。',
   odd:'含變形群號、密集符號、罕見字元或異常數字。間隔規律只供核對。',
-  custom:'已勾選完整相符的文字及你在本書確認的變體。取消勾選即可還原。'
+  custom:'已勾選完整相符的文字及你在本書確認的變體。取消勾選即可還原。',
+  leftover:'標記以外仍含加群、公眾號、聯絡帳號或變形號碼的行，只供檢查，不會刪除。發現漏網時，選取廣告文字再按「設為規則」。'
 };
 let confirmed=new Set();
 let source=null, text='', bom=false, hits=[], filter='all', visible=[], group='', encodingLabel='', epub=null;
@@ -1777,6 +1786,11 @@ function render() {
     b.onclick=()=>showFilter(k);
     $('filters').append(b);
   }
+  const rest=leftovers(), lb=el('button','','可疑殘留');
+  lb.append(el('b','',rest.length));
+  lb.setAttribute('aria-pressed',filter==='leftover');
+  lb.onclick=()=>showFilter('leftover');
+  $('filters').append(lb);
   $('groupLine').hidden=filter!=='repeat';
   $('group').replaceChildren();
   if(filter==='repeat'){
@@ -1794,7 +1808,8 @@ function render() {
   $('hint').textContent=hints[filter];
   visible=hits.filter(h=>matches(h,filter)&&(!group||h.repeat===group));
   const result=document.createDocumentFragment();
-  if (!visible.length) {
+  if(filter==='leftover')result.append(...leftoverCards(rest));
+  else if (!visible.length) {
     const box=el('div','msg');
     box.append(el('strong','',hits.length?'這一類沒有結果':'沒有找到符合規則的廣告'),
       el('p','quiet',hits.length?'切換到其他分類查看。':'書稿保持原樣。遇到新的變形寫法，仍有可能漏報。'));
@@ -1836,6 +1851,62 @@ function render() {
   }
   list.append(result);
   update();
+}
+// 可疑殘留：標記以外的文字仍含加群、公眾號、聯絡帳號等字眼（公众号：、威芯、加v：、Q裙、资源组、更多…小说），
+// 或夾著圈號等變形數字的 8 至 12 位號碼。正文常見的「加微信」「點進群聊」「埋進裙擺」不算；作者的話也略過。
+const leftoverWords=/公[众眾][号號]\s*[:：「【《〈"“]|[关關]注.{0,4}公[众眾]|公\s+[众眾]\s*[号號]|[微威薇][信芯]公[众眾]|[微威薇][信芯][号號]?\s*[:：]\s*[a-z0-9]|威芯|薇信|加\s*v\s*[:：]?\s*[a-z0-9]|(?<![a-z])(?:vx|wx)(?![a-z])|[qｑ扣叩寇]{1,2}\s*[群羣裙峮]|加[个個]?[群羣裙峮]|[进進][个個]?[群羣](?![聊里裡])|[群羣裙峮][号號]\s*[:：]|[读讀]者[群羣]|粉[丝絲][群羣]|[资資滋]源[群羣裙峮组組]|找[书書][群羣]|免[费費]送|本文由|整理[】\]]|[】\]]\s*整理|禁止?搬[运運]|搬[运運]二改|盗[卖賣]|更多.{0,4}(?:小[说說]|好[文书書]|精彩|[资資]源)|失[联聯][请請]?加|[关關]注.{0,3}微博\s*[@#:：]|po18|popo|海棠(?:书屋|書屋|文学|文學|线上|線上)|[废廢]文网|[长長]佩/i;
+// 結果跟著這一輪的標記走，勾選或取消不影響（已標記的文字一律不算）。
+function leftovers() {
+  if(hits.leftovers)return hits.leftovers;
+  const sorted=hits.slice().sort((x,y)=>x.start-y.start), out=[];
+  let k=0, i=0;
+  for(const m of text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)){
+    if(!m[0])break;
+    const line=m.index, lineEnd=line+m[1].length;
+    while(k<sorted.length && sorted[k].end<=line)k++;
+    const parts=[];
+    let pos=line;
+    for(let q=k;q<sorted.length && sorted[q].start<lineEnd;q++){
+      if(sorted[q].start>pos)parts.push([pos,sorted[q].start]);
+      pos=Math.max(pos,sorted[q].end);
+    }
+    if(pos<lineEnd)parts.push([pos,lineEnd]);
+    if(parts.length && !/作者有[话話]|作者的[话話]/.test(m[1]))for(const [a,b] of parts){
+      const s=text.slice(a,b), w=s.match(leftoverWords);
+      if(w){out.push({i,line,lineEnd,start:a+w.index,end:a+w.index+w[0].length,why:'仍含「'+w[0]+'」'});break}
+      const run=(s.match(/[0-9０-９\u2460-\u24ff\u2776-\u2793\u3220-\u3229]/g)||[]).length>=4 && digitRuns(s).find(r=>{
+        const f=s.slice(r.at[0],past(s,r.at.at(-1)));
+        return r.s.length>=8 && r.s.length<=12 && !/[\s，,、.。:：\-·—]/.test(f) && /[^0-9０-９]/.test(f);
+      });
+      if(run){out.push({i,line,lineEnd,start:a+run.at[0],end:a+past(s,run.at.at(-1)),why:'仍有變形號碼 '+run.s});break}
+    }
+    i++;
+  }
+  return hits.leftovers=out;
+}
+function leftoverCards(list) {
+  if(!list.length){
+    const box=el('div','msg');
+    box.append(el('strong','','沒有可疑殘留'),el('p','quiet','標記以外沒有常見的加群、公眾號字眼或變形號碼。新的寫法仍可能漏網。'));
+    return [box];
+  }
+  return list.map(x=>{
+    const row=el('div','hit leftover'), location=el('div','location'), info=el('div'), quote=el('div','quote');
+    location.append(el('span','tag leftover','可疑殘留'),el('div','place','第 '+(x.i+1)+' '+unit()));
+    const from=Math.max(x.line,x.start-72), to=Math.min(x.lineEnd,x.end+72);
+    quote.append(from>x.line?'…':'',...marked(from,x.start,null),el('mark','',text.slice(x.start,x.end)),...marked(x.end,to,null),to<x.lineEnd?'…':'');
+    const edit=el('button','ruleFrom','設為規則');
+    // 選取了卡片裡的文字就直接設為規則；沒選取時打開原文，停在這一行。
+    edit.onclick=()=>{
+      const sel=window.getSelection();
+      const selected=sel && quote.contains(sel.anchorNode) && quote.contains(sel.focusNode) && sel.toString().trim();
+      if(selected)openRules(selected,false);else openRules('',true,x);
+    };
+    location.append(edit);
+    info.append(el('div','reason',x.why),quote);
+    row.append(el('span'),location,info);
+    return row;
+  });
 }
 // 把 text 的 from 至 to 切成文字與其他標記（虛線），只顯示原文。
 function marked(from,to,self) {
@@ -2173,7 +2244,7 @@ function refresh(apply) {
     const old=before.get(h.start+':'+h.end);
     if(old && !apply.has(h.rule) && old.kind===h.kind && !!old.custom===!!h.custom)h.selected=old.selected;
   }
-  if(!hits.some(h=>matches(h,filter)))filter='all';
+  if(filter!=='leftover' && !hits.some(h=>matches(h,filter)))filter='all';
 }
 function setEntry(value,similar=false){
   $('pattern').value=value;
