@@ -272,6 +272,8 @@ function scan(text,rules=[],seed=[]) {
   const popoTitle = /^(.{1,40}?)\s*<\s*([^<>]{1,60}?)\s*\(\s*([^()]{1,40}?)\s*\)\s*\|\s*POPO原[創创]市集(?:\s*来源网址[:：]\s*\S+)?$/i;
   const crumb = /^(.{1,40}?)\s*<\s*([^<>]{1,60}?)\s*\(\s*([^()]{1,40}?)\s*\)\s*(\S.{0,39})$/;
   const popoBooks = new Set();
+  // 刪掉轉載網頁標題後保留下來的章名行。書中認不出章號時，用來分章（章節目錄、EPUB）。
+  const titleRows = [];
   if (/POPO原[創创]市集/i.test(text)) for (const {raw} of rows) { const m=raw.trim().match(popoTitle); if (m) popoBooks.add(m[2]+'\n'+m[3]); }
   // 抓書程式匯出的書名欄（長的優先），用來認出漏了逗號的那幾行。
   const csvTitles = [];
@@ -333,7 +335,7 @@ function scan(text,rules=[],seed=[]) {
         const title=p===i ? t.slice(0,m.index).trim() : t, next=at(j);
         // 下面重複的章名後面多了號碼雜字（小蝎子不见了!6⒈⒏O⑤⑥76.7）也算同一個章名。
         const junk=x=>x.length<=24 && /\p{N}/u.test(x) && !/\p{Script=Han}/u.test(x);
-        if (next && (next===title || p===i && title.endsWith(next) || next.startsWith(title) && junk(next.slice(title.length)))) { add(i,e,'ad','轉載網頁的重複章名'); i=e; continue; }
+        if (next && (next===title || p===i && title.endsWith(next) || next.startsWith(title) && junk(next.slice(title.length)))) { add(i,e,'ad','轉載網頁的重複章名'); titleRows.push(rows[j].start); i=e; continue; }
       }
     }
     // POPO 網頁的章名區（章名 < 書名 ( 作者 ) | POPO原創市集、来源网址、抓取標記 shuise），下面接著同一個章名時整區刪除。
@@ -347,12 +349,12 @@ function scan(text,rules=[],seed=[]) {
         if (/^来源网址[:：]/.test(at(j))) {e=j++; skip()}
         if (/^[a-z]{2,12}$/i.test(at(j))) {e=j++; skip()}
         const c=at(j).match(crumb);
-        if (at(j)===site[1] || c && c[2]===site[2] && c[3]===site[3] && c[4]===site[1]) { add(i,e,'ad','轉載網頁的章名區'); i=e; continue; }
+        if (at(j)===site[1] || c && c[2]===site[2] && c[3]===site[3] && c[4]===site[1]) { add(i,e,'ad','轉載網頁的章名區'); titleRows.push(rows[j].start); i=e; continue; }
       }
       const c=t.match(crumb);
       if (c && popoBooks.has(c[2]+'\n'+c[3]) && c[1].startsWith(c[4])) {
         const s=rows[i].start+raw.indexOf(t);
-        add(i,i,'ad','轉載網頁的重複章名',s,s+t.length-c[4].length); continue;
+        add(i,i,'ad','轉載網頁的重複章名',s,s+t.length-c[4].length); titleRows.push(rows[i].start); continue;
       }
     }
     // 抓書程式匯出的章節資料（0057,https://www.po18.tw/…,書名-C.TLAY,第五十一章…）：刪除序號、網址和書名欄，只留章名和正文。
@@ -786,7 +788,9 @@ function scan(text,rules=[],seed=[]) {
   if(doubled.length>=3)for(const [i,a,b] of doubled)add(i,i,'ad','重複的章號',a,b);
   const exact=numbered.filter(x=>x[3]).length;
   if(exact>=3 && exact*2>=tagged)for(const [i,a,b] of numbered)add(i,i,'ad','重複的章號',a,b);
-  return analyse(text,rows,hits,rules,seed);
+  const result=analyse(text,rows,hits,rules,seed,titleRows);
+  result.titleRows=titleRows;
+  return result;
 }
 function clean(text,hits) {
   const parts=[];
@@ -798,6 +802,13 @@ function clean(text,hits) {
   parts.push(text.slice(pos));
   return parts.join('');
 }
+// 原文裡的位置換算成 clean() 之後的位置（points 由小到大）。
+function shifted(hits,points) {
+  const cut=hits.filter(h=>h.selected);
+  let d=0,k=0;
+  return points.map(o=>{while(k<cut.length && cut[k].end<=o){d+=cut[k].end-cut[k].start;k++} return o-d});
+}
+const union=(a,b)=>[...new Set([...a,...b])].sort((x,y)=>x-y);
 
 // 比對時折疊字形，保留每個字在原文中的位置，匯出不做全書轉換。
 const forms=new Map();
@@ -906,8 +917,13 @@ function findHeadings(book){
   if(!formal || series.length>titles.length)titles.push(...series);
   return titles.sort((a,b)=>a.start-b.start);
 }
-function chapterIndex(book) {
+function chapterIndex(book,marks=[]) {
   const parts=findHeadings(book);
+  // 認不出章號時，改用轉載網頁標題下面保留的章名行（marks 是它們在 book 裡的位置）。
+  if(!parts.length)for(const start of marks){
+    const title=book.slice(start).match(/^[^\r\n]*/)[0].trim();
+    if(title)parts.push({start,title});
+  }
   if(parts.length){
     if(book.slice(0,parts[0].start).trim())parts.unshift({start:0,title:'書前內容',front:true});
     else parts[0].start=0;
@@ -1144,9 +1160,10 @@ const faceShape=/[^\p{Script=Han}\p{N}]{0,5}[(（]([^()（）\p{Script=Han}\p{N}
 // 沒有括號、左右同一個符號的顏文字（@_@、^_^）也略過。
 const withoutFaces=s=>s.replace(faceShape,(m,inner)=>/[\p{S}\p{P}]/u.test(inner)?'':m).replace(/([^\p{Script=Han}\p{N}\s_﹏])[_﹏]\1/gu,'');
 const insideFace=(t,a,b)=>[...t.matchAll(faceShape)].some(m=>/[\p{S}\p{P}]/u.test(m[1]) && m.index<=a && b<=m.index+m[0].length);
-function analyse(text,rows,base,rules,seed=[]) {
+function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
   const candidates=[], groups=new Map(), ignored=[], signals=new Set();
-  const starts=new Set(findHeadings(text).map(x=>x.start));
+  // 轉載網頁標題確認過的章名行也是章名，例如沒有「第N章」的「离婚，打印机坏了」。
+  const starts=new Set([...findHeadings(text).map(x=>x.start),...titleRows]);
   let chapters=0;
   const byLine=new Map(base.map(h=>[h.i,h]));
   // 全書以簡體為主時，簡體專用字是本書字體，繁體專用字是另一種；以繁體為主時反過來。用到時才數一次。
@@ -1812,8 +1829,8 @@ async function cleanEpub() {
 }
 // 把清理後的文字做成 EPUB：依章節目錄一章一檔，附目錄。認不出章名時，照章節目錄的「第 N 段」切開。
 const esc=s=>s.replace(/[\0-\x08\x0B\x0C\x0E-\x1F￾￿]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-async function makeEpub(book,title) {
-  const parts=chapterIndex(book).slice(1);
+async function makeEpub(book,title,marks) {
+  const parts=chapterIndex(book,marks).slice(1);
   if(!parts.length)parts.push({start:0,title,front:true});
   const chapters=parts.map((p,k)=>{
     const lines=book.slice(p.start,parts[k+1]?.start??book.length).split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
@@ -2224,6 +2241,8 @@ $('again').onclick=()=>{
     while(k<cut.length && cut[k].end<=h.start){shift+=cut[k].end-cut[k].start;k++}
     kept.push([h.start-shift,h.end-shift,text.slice(h.start,h.end)]);
   }
+  // 這一輪刪掉的轉載網頁標題下次掃描就找不到了，章名行位置換算後沿用。
+  const titleRows=epub?[]:shifted(hits,hits.titleRows);
   if(epub){
     const out=applyEpub();
     for(const c of [...epub.chapters,...epub.tocs])if(out.has(c.name)){c.src=out.get(c.name);c.edited=true}
@@ -2231,6 +2250,7 @@ $('again').onclick=()=>{
   }else text=clean(text,hits);
   // 上一輪學到的群號（來源廣告已刪）沿用到這一輪。
   hits=scan(text,rules.map(r=>confirmed.has(r.value)?{...r,confirmed:true}:r),hits.stats.numbers);
+  hits.titleRows=union(hits.titleRows,titleRows);
   // 和上一輪選擇保留的文字重疊的標記，預設不勾選。
   const keep=kept.filter(([a,b,s])=>text.slice(a,b)===s);
   for(const h of hits)if(keep.some(([a,b])=>h.start<b && h.end>a))h.selected=false;
@@ -2246,7 +2266,7 @@ async function exportBook() {
   if(format()==='epub'){
     $('status').textContent='正在打包 EPUB…';
     // EPUB 原檔保留原本的檔案和目錄；TXT 依章名重新分章。
-    await download(epub?await cleanEpub():await makeEpub(clean(text,hits),title),title+'（已清理）.epub');
+    await download(epub?await cleanEpub():await makeEpub(clean(text,hits),title,shifted(hits,hits.titleRows)),title+'（已清理）.epub');
   }else{
     const blob=new Blob([bom?'\uFEFF':'',clean(text,hits)],{type:'text/plain;charset=utf-8'});
     await download(blob,title+'（已清理）.txt');
@@ -2356,9 +2376,10 @@ function saveRules(apply='') {
 }
 // 依目前規則重新掃描這本書，保留原有的勾選；apply 列出剛改動的規則，它們的標記改用預設勾選。
 function refresh(apply) {
-  const before=new Map(hits.map(h=>[h.start+':'+h.end,h]));
+  const before=new Map(hits.map(h=>[h.start+':'+h.end,h])), titleRows=hits.titleRows;
   // 只在目前書稿套用已確認的變體，不把這項選擇寫入規則備份。
   hits=scan(text,rules.map(r=>confirmed.has(r.value)?{...r,confirmed:true}:r));
+  hits.titleRows=union(hits.titleRows,titleRows);
   for(const h of hits) {
     const old=before.get(h.start+':'+h.end);
     if(old && !apply.has(h.rule) && old.kind===h.kind && !!old.custom===!!h.custom)h.selected=old.selected;
@@ -2386,9 +2407,12 @@ function refreshPicker(raw) {
   let index=menu.selectedIndex;
   const top=area.scrollTop, hadIntro=sections[1]?.title==='書前內容';
   showingOriginal=raw;
-  // 分章只用於瀏覽。清理與匯出永遠使用全書原始位置。
-  bookView=(raw?text:clean(text,hits)).replace(/\r\n?/g,'\n');
-  sections=chapterIndex(bookView);
+  // 分章用於瀏覽和匯出 EPUB。清理永遠使用全書原始位置。
+  const shown=raw?text:clean(text,hits), marks=raw?hits.titleRows:shifted(hits,hits.titleRows);
+  bookView=shown.replace(/\r\n?/g,'\n');
+  // 換行統一成 \n 後，章名位置要扣掉前面每個 \r\n 少掉的一個字。
+  let n=0, p=shown.indexOf('\r\n');
+  sections=chapterIndex(bookView,marks.map(o=>{while(p>=0 && p<o){n++;p=shown.indexOf('\r\n',p+2)} return o-n}));
   // 書前若全是廣告，切換原文時仍要停在同一章。
   if(index>0 && hadIntro!==(sections[1]?.title==='書前內容'))
     index=hadIntro?Math.max(1,index-1):index+1;
