@@ -1440,6 +1440,52 @@ function analyse(text,rows,base,rules,seed=[]) {
     for(const h of list)result.splice(result.indexOf(h),1);
     result.push({i,j:i,kind:'ad',selected:true,reason:'夾雜異常字元的殘留行',start:row.start,end:row.end,odd:true});
   }
+  // 加入一處新標記：與已勾選的標記重疊時不加；完全包在裡面、未勾選的待確認標記改由它取代。
+  const place=(i,a,b,reason)=>{
+    const over=result.filter(h=>h.start<b && h.end>a);
+    if(over.some(h=>h.selected || h.start<a || h.end>b))return;
+    for(const h of over)result.splice(result.indexOf(h),1);
+    result.push({i,j:i,kind:'ad',selected:true,reason,start:a,end:b});
+  };
+  // 拆字的宣傳（公 众 号 凤 阁 整 合、微信公众号：婆-婆 推-文）：每個字之間隔一個空格或符號，合起來有公眾號、推文等字眼。
+  const spaced=/(?:\p{L}[ \-·^~*_＿])+\p{L}/gu;
+  rows.forEach(({raw,start,end},i)=>{
+    if(!/[ \-·^~*_＿]\p{L}[ \-·^~*_＿]/u.test(raw))return;
+    for(const m of raw.matchAll(spaced)){
+      const word=m[0].replace(/[ \-·^~*_＿]/g,'');
+      if(word.length<4 || !/公[众眾][号號]|推文|[资資]源|整[理合]/.test(word))continue;
+      let a=m.index, b=a+m[0].length;
+      const before=raw.slice(0,a).match(/(?:[微威薇][信芯])?公[众眾]?[号號]\s*[:：]?\s*$/);
+      if(before)a-=before[0].length;
+      b+=raw.slice(b).match(/^\s*/)[0].length;
+      if(!raw.slice(0,a).trim() && !raw.slice(b).trim())place(i,start,end,'拆字的轉載者宣傳');
+      else place(i,start+a,start+b,'拆字的轉載者宣傳');
+    }
+  });
+  // 轉載者的聯絡帳號（咸鱼vx浩xy-KS-bj-233、海棠滋源威芯bdwp01）：前面有轉載者名號，或同一帳號在書中出現兩次以上。
+  // 正文裡角色只提一次、前面沒有名號的帳號不動。
+  const handle=/(?<![a-z])(?:vx|wx|微信|威芯|薇信)\s*[:：]?\s*\p{Script=Han}{0,2}([a-z][a-z0-9_-]{3,})/giu;
+  const brandBefore=/(?:[咸鹹][鱼魚]|海棠|[资資滋]源|更多[文书書]?[请請]?[+＋]?|[请請]?加)\s*$/;
+  const ids=new Map(), contacts=[];
+  rows.forEach(({raw},i)=>{
+    if(!/vx|wx|[微威薇][信芯]/i.test(raw))return;
+    for(const m of half(raw).matchAll(handle)){
+      const id=m[1].toLowerCase();
+      ids.set(id,(ids.get(id)||0)+1);
+      contacts.push([i,m.index,m.index+m[0].length,id]);
+    }
+  });
+  for(const [i,from,to,id] of contacts){
+    const {raw,start,end}=rows[i];
+    let a=from, b=to, branded=false, x;
+    while((x=raw.slice(0,a).match(brandBefore))){a-=x[0].length;branded=true}
+    if(!branded && ids.get(id)<2)continue;
+    // 句末標點後的「?」是轉載時的亂碼（。?海棠滋源…）。
+    if(a>1 && /[?？]/.test(raw[a-1]) && /[。！？!?…”」』]/.test(raw[a-2]))a--;
+    if(!/[\p{L}\p{N}]/u.test(raw.slice(b)))b=raw.length;
+    if(!raw.slice(0,a).trim() && b===raw.length)place(i,start,end,'轉載者的聯絡帳號');
+    else place(i,start+a,start+b,'轉載者的聯絡帳號');
+  }
   // 轉載者署名殘留：書中廣告寫明的整理者名號（【凤阁】整理、鳳閣資源組製作），留在段尾句末標點後（。ε凤阁资源组、。@凤阁）時刪除。
   const names=new Map();
   for(const h of result)if(h.selected)for(const m of text.slice(h.start,h.end).matchAll(/【(\p{Script=Han}{2,4})】\s*整\s*理|(\p{Script=Han}{2})\s*[资資]\s*源\s*[组組]/gu)){
@@ -1453,10 +1499,7 @@ function analyse(text,rows,base,rules,seed=[]) {
       if(!m)return;
       const a=start+m.index, b=start+raw.trimEnd().length;
       // 名號前的怪字元（ε）若已單獨列為待確認，改由這裡一併刪除。
-      const over=result.filter(h=>h.start<b && h.end>a);
-      if(over.some(h=>h.selected || h.start<a || h.end>b))return;
-      for(const h of over)result.splice(result.indexOf(h),1);
-      result.push({i,j:i,kind:'ad',selected:true,reason:'轉載者署名殘留',start:a,end:b});
+      place(i,a,b,'轉載者署名殘留');
     });
   }
   result.sort((a,b)=>a.start-b.start);
