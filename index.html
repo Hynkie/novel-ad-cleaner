@@ -838,6 +838,18 @@ function disguised(s,script) {
   const odd=han.filter(rareHan).length+(han.some(script.native)?han.filter(script.foreign).length:0);
   return han.length>=4 && !/[，,、；;：:]/.test(s) && odd*4>=han.length;
 }
+// 不成句的殘留：不是章名，沒有對白、冒號，字少；夾著外文字母或罕見字，或字與字之間插著符號。
+// 緊接廣告的碎片（attached）還須有加群字眼；獨立一行則須有兩處以上符號穿插。
+function scrap(s,attached) {
+  const t=withoutFaces(s.replace(/\s/g,'')), letters=t.replace(/[^\p{L}\p{N}]/gu,'');
+  if(!letters || letters.length>(attached?8:16) || /[“”「」『』:：。！？!?]/.test(t) || /^(?:第.{0,8}[章回节節]|chapter)/i.test(t) || !attached && /["＂‘’]/.test(t))return false;
+  const han=letters.replace(/[^\p{Script=Han}]/gu,'').length;
+  const foreign=/[^\p{Script=Han}\p{N}A-Za-z]/u.test(letters), rare=[...letters].some(rareHan);
+  const gaps=(t.match(/[\p{L}\p{N}][^\p{L}\p{N}，、；,;]+(?=[\p{L}\p{N}])/gu)||[]).length;
+  if(!attached)return han>=2 && gaps>=2 && (foreign || rare);
+  const singles=(t.match(/(?:^|[，、；,;])[\p{L}\p{N}](?=[，、；,;])/gu)||[]).length;
+  return /[扣叩寇群羣裙峮号號]|本文|[来來]源|整理|追[文更新]|日更/.test(letters) && (foreign || rare || gaps>0 || singles>=2);
+}
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’]/;
 // 完全相符（「?」可代任何數字，一處最多兩個），或只多插了一個重複數字（7105588590 → 710588590）。
 function fits(w,num) {
@@ -1134,6 +1146,30 @@ function analyse(text,rows,base,rules,seed=[]) {
     const m=text.slice(rows[h.i].start,h.start).match(/(?:^|[。！？!?…”」』])([^\p{L}\p{N}。！？!?…”」』]*(?:[扣叩]|本[^\p{L}\p{N}]*文)[^\p{L}\p{N}]*)$/u);
     if(m)h.start-=m[1].length;
   }
+  // 刪剩的碎片：廣告前面到句末標點或段首之間，只剩夾著符號、外文字母或罕見字的加群字眼（粩阿饴〈扣号、老а[饴扣(号、本*文来，源，扣，）時一併刪除。
+  // 碎片裡原本列為待確認的異常字元（а[）併入同一處；整行刪光時連同換行一起刪。
+  let prev=null;
+  for(const h of result.slice()){
+    if(!h.selected)continue;
+    const row=rows[h.i], from=Math.max(row.start,prev && prev.j===h.i?prev.end:0);
+    prev=h;
+    if(h.start<=from)continue;
+    const seg=text.slice(from,h.start).match(/[^。！？!?…”」』]*$/)[0];
+    if(!scrap(seg,true))continue;
+    h.start-=seg.length;
+    for(const x of result.filter(x=>!x.selected && x.i===h.i && x.j===h.i && x.start>=h.start && x.end<=h.end))result.splice(result.indexOf(x),1);
+    if(!text.slice(row.start,h.start).trim() && !text.slice(h.end,row.end).trim()){h.start=row.start;h.end=row.end}
+  }
+  // 短行被標出異常字元，其餘也不成句（Ċ;\腿老＞а姨%↑政理）時整行刪除。
+  const flagged=new Map();
+  for(const h of result)if(h.odd && !h.selected && h.i===h.j)flagged.set(h.i,[...(flagged.get(h.i)||[]),h]);
+  for(const [i,list] of flagged){
+    const row=rows[i];
+    if(!scrap(row.raw,false) || result.some(h=>h.selected && h.i<=i && i<=h.j))continue;
+    for(const h of list)result.splice(result.indexOf(h),1);
+    result.push({i,j:i,kind:'ad',selected:true,reason:'夾雜異常字元的殘留行',start:row.start,end:row.end,odd:true});
+  }
+  result.sort((a,b)=>a.start-b.start);
   // 廣告接在場景分隔符後（　　*毎日更薪…）：書中另有兩行以上只有這個符號時，保留分隔符，只刪廣告。句號、逗號不算分隔符。
   const alone=new Map();
   for(const {raw} of rows){const s=raw.trim(); if(s && s.length<=8 && !/[\p{L}\p{N}]/u.test(s) && !/^[。，、；：？！.,;:?!]+$/.test(s))alone.set(s,(alone.get(s)||0)+1)}
