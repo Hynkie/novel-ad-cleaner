@@ -1,0 +1,152 @@
+{
+ "260852765ef426a3784d5ed802be5d5b0c4f13ec2a85cbc56edb13c2fd7561ad": {
+  "label": "book1",
+  "cleaned": "daa76d9f17cbb07cb35d32908c1f5604b03852f90519a2ee0ed7c9c591de0a2c",
+  "hits": "80439b68625a3052aa831685455dc9497826042cc99eaa2cab7e970f771b5776",
+  "count": 435
+ },
+ "2513690934f68442cb79a16decaee7aa9ea5e514e7ed3b379b0b97b9ab645dda": {
+  "label": "book2",
+  "cleaned": "9d8440c3ce9419de23c4d16d176725eb9b8678dee68ecf156bf2ec20cb4a7583",
+  "hits": "732087f851637322a45d92763d659ef21326a746f76229546d697321098f77ed",
+  "count": 82
+ },
+ "1b6f7eba3a5496f64d241ff961087036bc32d6f32b90e6fab47a40fb08948730": {
+  "label": "book3",
+  "cleaned": "3acfa4a8506f50cfa2cffef8b1caf98f69c7b7ddbdca6f5d104fc9d7d40cb1b9",
+  "hits": "53cf7af03333f0ff7972954c7ac3a671e5351f4dc37b49b55693a8efd01e7138",
+  "count": 5
+ },
+ "023e84a04ec59517a6b67363584541b1aa249dfc59249b4aee9253785af5d734": {
+  "label": "book4",
+  "cleaned": "079eead0e1024be32888f1672371f81459c4b529eac56d34747030cb53c2a52e",
+  "hits": "d7f70784e0470eb6bb841453ac7d3e551ca75fa7170d5b0d72a26c2e68de3d7a",
+  "count": 95
+ },
+ "c73914faca13ccdbbb02adffad235563de5baf56a9164efa99b8c219eb5a1512": {
+  "label": "book5",
+  "cleaned": "88ba8f9acb07ff26450533547a0d66a2af8205f2a076e2a3b438d8c282a0fbb8",
+  "hits": "772ce042af26048a6ca443c5af9d04849cdd8b24b39d1a7e99276182f3dbd28e",
+  "count": 359
+ },
+ "889aaeecbe76136e14b275b13d88cd611bdefdfc09af11cc78f044cb351edfe7": {
+  "label": "book6",
+  "cleaned": "bf52e638317c515b821d849e912a4ac1e54947fe91da7910bbe6b5c93b718ffa",
+  "hits": "641c92c3d556df0f445cb5258b2ab6475f061e055c4efb17098ed134dd5c7313",
+  "count": 37
+ },
+ "7b90b29dced80418caed8c4dde043ac55d7ff46cb8b68db4906d3604f8ee21d0": {
+  "label": "book7",
+  "cleaned": "3eaea31048adaf290681af1f38340423179515697726fbcde94e8c52913c3c4f",
+  "hits": "fe7bfcfcb29338db14e2cf8dec1685a12f8cd498d6693bbf116cca0ba195a186",
+  "count": 79
+ },
+ "de302ef0dc883af7075bdff5add6910977067014fd77dbd050789a02dbf03db3": {
+  "label": "book8",
+  "cleaned": "2fbac705260254175a98cc88c638f90cadaa415c17e419cb769ab58757c2c714",
+  "hits": "e4325a73d4e68521ababecbc3c1d1e71526263c781ab4a85f26678eeedd2f32b",
+  "count": 798
+ },
+ "25578eb33e0205c8387fdbe85e5109d097194124deffca1226d798d7d390173e": {
+  "label": "book9",
+  "cleaned": "4ae1c0b541ef458e26144ada5b5c580493dc95e09cfeab58909525c2855ef2ca",
+  "hits": "2092ee1defec299463787dcd456e28e3a83316951ab12c8ca6f9cf812b4c5b05",
+  "count": 83
+ },
+ "ed12f9a48d2a0012d28ed26a765d830b704ac78424b85293b8c5d9f035535266": {
+  "label": "book10",
+  "cleaned": "e906ba39808d8eaf9b511c4560ee37bdb288bbb52f990f471eec0c18834f187e",
+  "hits": "c2dc465705c642bf18f52ef056e12bd8052666899b190b862b28b90d0b925d52",
+  "count": 112
+ },
+ "5002ee5a38a02bd287713fb0c41ced00699914d5a30ab7e6059a80cc91328d9e": {
+  "label": "book11",
+  "cleaned": "1e0916831843bb534537b53d80082876c593daa5d247ec4b7f5c4b959946a6ed",
+  "hits": "dfd12551ef7e6a84805f39f6cd01e63150235599bccbae0fb66b3b42d48d4a36",
+  "count": 96
+ },
+ "e28b7b137043b1984719ce682e22dded4642d99eeacbab6d9fa3ed1ae0cdf92f": {
+  "label": "book12",
+  "cleaned": "fbfcbfbf23db6af0f75e1ee1ea3cc60dcd796d613ec71056acd45f2a97f2bc13",
+  "hits": "ba5606c4788a21380c717c6fb71db235d531693db9fc25e6035c07a31e4732aa",
+  "count": 197
+ },
+ "a6b261be2a0db5ded22a74324b7df9b34ab158734e43df4253f489cfb0eaefd5": {
+  "label": "book13",
+  "cleaned": "8e7acb2e935cc3728a1c7483d418148b0135d40c00027067fc304ae676f7ab5c",
+  "hits": "3387799241ab4f98bf40255e9d6a4905bb2b54c17598e67066811a1784c446c2",
+  "count": 889
+ },
+ "bb06ba28c378a07a6456e57be066e9f2b12f48b5c2dff518db24d87941d3a6d7": {
+  "label": "book14",
+  "cleaned": "d1e88b57786fa7d5dc021faa8fbd32f7be9d46ae4b0935c966f4c5046b4f6f7b",
+  "hits": "9b843feb4dd6bbb5238dd905d78bc6a4a0b3096bfa53a828e5cc47e6ccefe6bf",
+  "count": 116
+ },
+ "492ff8b4c5e132bde81d521bb561b3127b27caeef77442bc20f25778a5511908": {
+  "label": "book15",
+  "cleaned": "36ec0ec992caf769063cac81aa51e80a16a53a3534405739be9aad31f8cc56c0",
+  "hits": "909286eda7cea07348599c213649d2a3fa1bb1250a319f0e8bc90ea5228b2533",
+  "count": 120
+ },
+ "67ef6b7c37c688fc0314baf41cf5ab5253d4cfeefff284e76941fd724b02622f": {
+  "label": "book16",
+  "cleaned": "e50a37bf027db45686ca28864c36539682cfd202b6edc9f54c71a5ebe1d8821a",
+  "hits": "565c0b741bba78fe156f9852208ed3a3b6be4bbac4eb072c1ac65bd441e8d66f",
+  "count": 165
+ },
+ "e0891558cbb3fd8df126953fd68640c2a924db3e30c0a04d3fbecfa2e2cd8249": {
+  "label": "book17",
+  "cleaned": "6c011fcb3ff5ff4a2d6d41227f4fde589803d97659399f74c9107bbd7f14d219",
+  "hits": "fd4b3f77fce6f0b52587119d9542c72a1d92cc597ba6495852405b76ef3dea2f",
+  "count": 48
+ },
+ "104af38fbc450c8ad52dddc61ebec6d4f7eabb2034d8e43d446a89c25903badc": {
+  "label": "book18",
+  "cleaned": "d4dd7282600d50776e4db1e0438dc5785d76f87fc7c1928236fa66e2e00ddf84",
+  "hits": "8486a7029f7bb7aa3508946d5c312ba3b57f0d82b1625d1b9991af7238da6d4b",
+  "count": 201
+ },
+ "03e003df11f0d3878ca7f7cd6e9aaed62e088b2eb9d4bc7e4466c621e6d45652": {
+  "label": "book19",
+  "cleaned": "6353acd75c383f14bec952706f3dcef319e1041c99d9085536bd5d9eacd857ff",
+  "hits": "b2970a9b9ae66477316b8e6f3092fb4c1460c106c19c10c3093e584297fc1c2e",
+  "count": 229
+ },
+ "4cfc86ce597a41ceb8fcc1010a01f443ba3f05ea9314d6565d9d7c6596e43abf": {
+  "label": "book20",
+  "cleaned": "c8b2f2492901e5ee178432d2907ad127cdc0819b7b723fad4830ef40759bfdea",
+  "hits": "9702f391275f0c7f404bff9d4a6c97241ca378ec231c3335a39eb49468fb4d45",
+  "count": 107
+ },
+ "b043dac008c3163528ddb540e4c31e34c6d44cfd716e5e5fe6bda9e634420d68": {
+  "label": "book21",
+  "cleaned": "3b696f8c55fa4cded13b3a4f75f006276945a864584993f0be1c0f50e752f0fd",
+  "hits": "f56ccb5f6ea5007640023f4295963b9ecba9ecc1db507f43e4c92337326941a4",
+  "count": 143
+ },
+ "9109029f7fe502d305669afa1f99aae81072304f8df650eb80c1245711bafc66": {
+  "label": "book22",
+  "cleaned": "c30e7e4e4550c8074acc181b81d3e258992c2b7fcdb6aaf7a15c5fa236b211c3",
+  "hits": "bd08e9b94f1d9a11c17baeb66b8d932efa773a91cf1312000b645bec56a6bc57",
+  "count": 7
+ },
+ "0420f5e7589ae049f5f9ae4c385babbec53128d53fddbfccf3b9856057a4aad2": {
+  "label": "book23",
+  "cleaned": "2b6133c43cd4170c9a79860620fbe8b9e954c121e15b1a760ce1cdaf48292fff",
+  "hits": "2418665fbbbd2cc9619bfa06b9fda4f2dc3712ed81574c99f3856601ca00195d",
+  "count": 123
+ },
+ "f8aff85f0c20606e0ab182f9fe0ffe7839eb06de5d52d8f81ddde7ac9bddce3e": {
+  "label": "book24",
+  "cleaned": "994fe18fbb87ad6d89a8ef8d8bd535a38c90bb3baf1125aceb0014314b2b688e",
+  "hits": "96359c95ca48b68a9dddf26e141def00e602c9493b15bcd2d698dd92474b0c01",
+  "count": 235
+ },
+ "5c15d64242099c088d8ac843a30f4d6afbedddc0b76310585c70ad3eec80452d": {
+  "label": "book25",
+  "cleaned": "bf9e49b57d0011b3c4aa7d39306cc9e69fde6d07065cbc7c31fb26e723545790",
+  "hits": "899d81ade2fc0f6684b9c95bf57b6cfde288327b9250ba5fbbdf39a59867ca24",
+  "count": 431
+ }
+}
