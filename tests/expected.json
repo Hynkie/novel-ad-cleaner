@@ -148,5 +148,11 @@
   "cleaned": "bf9e49b57d0011b3c4aa7d39306cc9e69fde6d07065cbc7c31fb26e723545790",
   "hits": "899d81ade2fc0f6684b9c95bf57b6cfde288327b9250ba5fbbdf39a59867ca24",
   "count": 431
+ },
+ "d3cde6504d1e85dcc66fe4caaea1133ffa7d2f43a72f5a1a559c3064db001c04": {
+  "label": "book26",
+  "cleaned": "d3cde6504d1e85dcc66fe4caaea1133ffa7d2f43a72f5a1a559c3064db001c04",
+  "hits": "1d54d4db75f36fa3777550c90850c2e98d85fa1df6e552dfa05473e19886d185",
+  "count": 4
  }
 }

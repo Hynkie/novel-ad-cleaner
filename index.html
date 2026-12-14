@@ -255,6 +255,17 @@ function scan(text,rules=[],seed=[]) {
     if (!m[0]) break;
     rows.push({raw:m[1], start:m.index, end:m.index+m[0].length});
   }
+  // pixiv 下載檔每篇開頭的作品資料（RawTitle、Date、Name、Source、Tags）和作者寫的簡介（Caption，到分隔線為止）原樣保留，不掃描。
+  // 簡介裡作者自己的群號屬於作者的宣傳，也不拿來比對正文的號碼。
+  if (/^Source:\s*https?:\/\/www\.pixiv\.net\/novel\//m.test(text))
+    for (let i=0;i<rows.length;i++) {
+      if (!/^(?:RawTitle|Date|Name|Source|Tags|Caption):/.test(rows[i].raw)) continue;
+      let j=i;
+      while (j<rows.length && j<i+200 && !/^>?-{10,}<?\s*$/.test(rows[j].raw)) j++;
+      if (j===rows.length || j===i+200) continue;
+      for (let k=i;k<j;k++) rows[k].raw='';
+      i=j;
+    }
   const lan = '[兰蘭澜瀾斓斕岚嵐蓝藍灆籣谰讕孄葻籃篮]';
   const sheng = '[生笙苼甡珄泩栍殸聲声狌申昇殅]';
   const sig = lan + '[·◆★&=—-]{0,3}' + sheng;
@@ -878,7 +889,8 @@ function findHeadings(book){
     const t=title.normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/^#+\s*/,'');
     const start=line.index, plain=t.replace(/^[【\[(〔]\s*/,'');
     const marker=plain.match(heading);
-    if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length))) || special.test(plain)){
+    // 整行括在括號裡、帶逗號或句號的是附註（（第一章就此结束，给我写燃尽了）），不是章名。
+    if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length)) && !/^\(.*[,。!?].*\)$/.test(t)) || special.test(plain)){
       if(!previous.includes(t))titles.push({start,title});
       if(marker){formal=true;subtitle=row+1}
       previous=t;
