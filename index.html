@@ -703,6 +703,12 @@ function scan(text,rules=[],seed=[]) {
       add(i,j,'ad','分隔線框住的宣傳區'); i=j;
     }
   }
+  // 抓書時留下的網站按鈕文字（投票收藏到书柜(114)）整行刪除。
+  rows.forEach(({raw},i)=>{
+    const t=raw.trim();
+    if (t && t.length<=30 && /投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架/.test(t) && !t.replace(/投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架|[\d\s\p{P}\p{S}]/gu,'') && !hits.some(h=>h.i<=i && i<=h.j))
+      add(i,i,'ad','網站按鈕文字');
+  });
   // 下載網站的免責聲明（附:〖本作品来自互联网及出版图书,本人不做任何负责〗内容版权归作者所有,侵权秒删…）單獨一行時整行刪除。
   rows.forEach(({raw},i)=>{
     const t=raw.trim();
@@ -728,7 +734,8 @@ function scan(text,rules=[],seed=[]) {
   // 一個章名有多個章號時只保留「第N章」（chapter N）。須在全書成系列出現，單一章名不改：
   // 前面轉載者加的「第0097章 第96章」、單獨一行的「第0096章」再接「第95 章」（後一個相同或少一至三才算），
   // 以及「第01章 | 0001 【001】想要亲妹妹」「第001章- 01相遇」後面與章號相同的數字（作者筆誤差一至三也算）。
-  const chapterTag=/^(?:第\s*([0-9零〇一二三四五六七八九十百千]+)\s*[章回]|chapter\s*(\d+)\b)/i;
+  // 章號後多一個點（第122.章）也算。
+  const chapterTag=/^(?:第\s*([0-9零〇一二三四五六七八九十百千]+)[.．]?\s*[章回]|chapter\s*(\d+)\b)/i;
   const tagNumber=m=>chapterNumber(m[1]||m[2]), behind=(a,b)=>a-b>=0 && a-b<=3;
   // 兩個章號之間夾著括號群號（第0102 章(资源裙618056767、545191977) 第一百零一 章）時，連同括號一起刪。
   const adBracket='[(（\\[【][^)）\\]】]{0,40}?\\d{6}[^)）\\]】]{0,40}?[)）\\]】]';
@@ -744,9 +751,15 @@ function scan(text,rules=[],seed=[]) {
     if(!t.slice(p).trim()){
       // 中間只隔著空行或群號廣告行（qun545191977）。
       let j=i+1;
-      while(j<rows.length && j<=i+3 && (!at(j) || !chapterTag.test(at(j)) && digitRuns(at(j)).some(r=>r.s.length>=8)))j++;
+      // 中間也可隔著整行的轉載水印（gl小说百合资源加v：baihe731731）和幾行空行。
+      while(j<rows.length && j<=i+9 && (!at(j) || !chapterTag.test(at(j)) && (digitRuns(at(j)).some(r=>r.s.length>=8) || reposted(at(j)))))j++;
       const next=at(j).match(chapterTag);
       if(next && behind(n,tagNumber(next)))doubled.push([i,rows[i].start,rows[i].end]);
+      // 下面另起一行只有數字的章號（第33章／水印／3章），是轉載者重抄的章號（數字可能少了前幾位），刪去那一行。
+      else if(!next && /^第\s*\d/.test(t)){
+        const bare=at(j).match(/^(\d+)[.．]?\s*[章回]$/);
+        if(bare && t.match(/\d+/)[0].endsWith(bare[1]))doubled.push([j,rows[j].start,rows[j].end]);
+      }
       return;
     }
     const gap=t.slice(p).match(between)[0], second=t.slice(p+gap.length).match(chapterTag);
@@ -754,6 +767,13 @@ function scan(text,rules=[],seed=[]) {
     if(second && (behind(n,tagNumber(second)) || gap.trim() && /^第[\d\s]+[章回]$/.test(m[0]))){
       doubled.push([i,lead,lead+p+t.slice(p).match(dropped)[0].length]);
       p+=gap.length+second[0].length;n=tagNumber(second);
+    }else{
+      // 第二個章號少了「第」、數字相同（第04章[…]4章、第09章9章）時，刪去中間的「04章[…]」，接成「第4章」。
+      const short=!second && /^第/.test(m[0]) && t.slice(p+gap.length).match(/^(\d+)\s*[章回]/);
+      if(short && Number(short[1])===n){
+        doubled.push([i,lead+m[0].match(/^第\s*/)[0].length,lead+p+t.slice(p).match(dropped)[0].length]);
+        p+=gap.length+short[0].length;
+      }
     }
     const s=t.slice(p), sep=s.match(/^\s*(?:[-—:：·.、]\s*)?/)[0], token=/(?:[|｜]\s*)?(?:【(\d{1,4})】|(\d{1,4})(?!\d))\s*/y;
     let q=sep.length, exact=true, x;
@@ -1447,6 +1467,18 @@ function analyse(text,rows,base,rules,seed=[]) {
     for(const h of over)result.splice(result.indexOf(h),1);
     result.push({i,j:i,kind:'ad',selected:true,reason,start:a,end:b});
   };
+  // 句末之後（或整行）只剩一串變形號碼（。•95431`8008、瘤80龄80吧屋80）：8 至 12 位數，夾著符號或諧音字，沒有其他文字。
+  rows.forEach(({raw,start,end},i)=>{
+    if(!/\d/.test(raw))return;
+    const close=Math.max(...[...'。！？!?…”」』'].map(c=>raw.lastIndexOf(c)))+1, seg=raw.slice(close).trimEnd();
+    if(!seg.trim() || [...seg].some(c=>/[\p{L}\p{N}]/u.test(c) && !digitOf(c)))return;
+    const run=digitRuns(seg).find(r=>r.s.length>=8 && r.s.length<=12);
+    const form=run && seg.slice(run.at[0],past(seg,run.at.at(-1)));
+    // 用空格、逗號、句點、橫線分開的數字（1104，1106，1108）是正文。
+    if(!run || !/[^0-9]/.test(form) || /[\s，,、.。:：\-·—]/.test(form) || digitRuns(seg).length>1)return;
+    if(!close)place(i,start,end,'孤立的變形號碼');
+    else place(i,start+close,start+close+seg.length,'孤立的變形號碼');
+  });
   // 拆字的宣傳（公 众 号 凤 阁 整 合、微信公众号：婆-婆 推-文）：每個字之間隔一個空格或符號，合起來有公眾號、推文等字眼。
   const spaced=/(?:\p{L}[ \-·^~*_＿])+\p{L}/gu;
   rows.forEach(({raw,start,end},i)=>{
@@ -1897,7 +1929,7 @@ function render() {
 }
 // 可疑殘留：標記以外的文字仍含加群、公眾號、聯絡帳號等字眼（公众号：、威芯、加v：、Q裙、资源组、更多…小说），
 // 或夾著圈號等變形數字的 8 至 12 位號碼。正文常見的「加微信」「點進群聊」「埋進裙擺」不算；作者的話也略過。
-const leftoverWords=/公[众眾][号號]\s*[:：「【《〈"“]|[关關]注.{0,4}公[众眾]|公\s+[众眾]\s*[号號]|[微威薇][信芯]公[众眾]|[微威薇][信芯][号號]?\s*[:：]\s*[a-z0-9]|威芯|薇信|加\s*v\s*[:：]?\s*[a-z0-9]|(?<![a-z])(?:vx|wx)(?![a-z])|[qｑ扣叩寇]{1,2}\s*[群羣裙峮]|加[个個]?[群羣裙峮]|[进進][个個]?[群羣](?![聊里裡])|[群羣裙峮][号號]\s*[:：]|[读讀]者[群羣]|粉[丝絲][群羣]|[资資滋]源[群羣裙峮组組]|找[书書][群羣]|免[费費]送|本文由|整理[】\]]|[】\]]\s*整理|禁止?搬[运運]|搬[运運]二改|盗[卖賣]|更多.{0,4}(?:小[说說]|好[文书書]|精彩|[资資]源)|失[联聯][请請]?加|[关關]注.{0,3}微博\s*[@#:：]|po18|popo|海棠(?:书屋|書屋|文学|文學|线上|線上)|[废廢]文网|[长長]佩/i;
+const leftoverWords=/公[众眾][号號]\s*[:：「【《〈"“]|[关關]注.{0,4}公[众眾]|公\s+[众眾]\s*[号號]|[微威薇][信芯]公[众眾]|[微威薇][信芯][号號]?\s*[:：]\s*[a-z0-9]|威芯|薇信|加\s*v\s*[:：]?\s*[a-z0-9]|(?<![a-z])(?:vx|wx)(?![a-z])|[qｑ扣叩寇]{1,2}\s*[群羣裙峮]|加[个個]?[群羣][号號]?\s*[:：]|加[个個]?[裙峮]|[进進][个個]?[群羣](?![聊里裡])|[群羣裙峮][号號]\s*[:：]|[读讀]者[群羣]|粉[丝絲][群羣]|[资資滋]源[群羣裙峮组組]|找[书書][群羣]|本文由|整理[】\]]|[】\]]\s*整理|禁止?搬[运運]|搬[运運]二改|盗[卖賣]|更多.{0,4}(?:小[说說]|好[文书書]|精彩)|更多[资資]源\s*(?:尽在|盡在|[请請]|加|[群羣])|失[联聯][请請]?加|[关關]注.{0,3}微博\s*[@#:：]|po18|popo|海棠(?:书屋|書屋|文学|文學|线上|線上)|[废廢]文网|[长長]佩/i;
 // 結果跟著這一輪的標記走，勾選或取消不影響（已標記的文字一律不算）。
 function leftovers() {
   if(hits.leftovers)return hits.leftovers;
