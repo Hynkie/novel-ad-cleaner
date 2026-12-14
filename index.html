@@ -256,6 +256,10 @@ function scan(text,rules=[],seed=[]) {
   const byTeam = /^(?:本[书書文].{0,18}(?:為您|为您|為你|为你)?|.{0,8}(?:推文|更新|[团團]队|[团團]隊).{0,6})整理[。！!]?$/;
   const contact = /^(?:管理q|加?q{1,2}[羣群裙峮]|(?:海棠|popo|读者|讀者)?[羣群裙峮])[号號]?[:：]?[\d０-９①-⒛·.\s\\/-]{6,}$/i;
   const pageTitle = /\s*<[^<>\r\n]{1,60}PO18\s*(?:臉紅心跳|脸红心跳)/i;
+  const popoTitle = /^(.{1,40}?)\s*<\s*([^<>]{1,60}?)\s*\(\s*([^()]{1,40}?)\s*\)\s*\|\s*POPO原[創创]市集(?:\s*来源网址[:：]\s*\S+)?$/i;
+  const crumb = /^(.{1,40}?)\s*<\s*([^<>]{1,60}?)\s*\(\s*([^()]{1,40}?)\s*\)\s*(\S.{0,39})$/;
+  const popoBooks = new Set();
+  if (/POPO原[創创]市集/i.test(text)) for (const {raw} of rows) { const m=raw.trim().match(popoTitle); if (m) popoBooks.add(m[2]+'\n'+m[3]); }
   const extra = /^(?:稳定日更|穩定日更|各种类型.{0,14}需求|各種類型.{0,14}需求|[^。！？，]{0,14}(?:日更|[废廢]文|找文|求更|po文)[^。！？，]{0,14})[，。！!]?$/iu;
   const brand = new Set(), numbers = new Set(), unlabelled = [];
   const at = i => rows[i]?.raw.trim() || '';
@@ -306,6 +310,25 @@ function scan(text,rules=[],seed=[]) {
         let j=e+1;
         while (j<rows.length && !at(j)) j++;
         if (at(j)===(p===i ? t.slice(0,m.index).trim() : t)) { add(i,e,'ad','轉載網頁的重複章名'); i=e; continue; }
+      }
+    }
+    // POPO 網頁的章名區（章名 < 書名 ( 作者 ) | POPO原創市集、来源网址、抓取標記 shuise），下面接著同一個章名時整區刪除。
+    // 章名前多出的網頁路徑「章名 < 書名 ( 作者 )」也刪除，只留章名。
+    if (popoBooks.size) {
+      const site=t.match(popoTitle);
+      if (site) {
+        let e=i, j=i+1;
+        const skip=()=>{while (j<rows.length && !at(j)) j++};
+        skip();
+        if (/^来源网址[:：]/.test(at(j))) {e=j++; skip()}
+        if (/^[a-z]{2,12}$/i.test(at(j))) {e=j++; skip()}
+        const c=at(j).match(crumb);
+        if (at(j)===site[1] || c && c[2]===site[2] && c[3]===site[3] && c[4]===site[1]) { add(i,e,'ad','轉載網頁的章名區'); i=e; continue; }
+      }
+      const c=t.match(crumb);
+      if (c && popoBooks.has(c[2]+'\n'+c[3]) && c[1].startsWith(c[4])) {
+        const s=rows[i].start+raw.indexOf(t);
+        add(i,i,'ad','轉載網頁的重複章名',s,s+t.length-c[4].length); continue;
       }
     }
     // 僅合併有分隔線（或位於檔首、空行後）、整理署名及聯絡資訊的宣傳區，不吞掉相鄰的版權或正文。
@@ -557,7 +580,7 @@ function scan(text,rules=[],seed=[]) {
   });
   // 書末宣傳區：從最後一段往上，連續都是加群、資源及版權聲明的段落。至少有三個號碼才預先勾選。
   // 書首也一樣，從第一段往下（强鹿小说群：、免费资源一群…、本作品来自互联网…）。夾著號碼的長段正文不算。
-  const strong=/公[众眾][号號]|[资資]源[群羣裙峮]|qq[群羣裙峮]|[进進加串分][个個]?[群羣裙峮]|[群羣裙峮][号號]|月[费費][群羣裙峮]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作/i;
+  const strong=/公[众眾][号號]|[资資]源[群羣裙峮]|qq[群羣裙峮]|[进進加串分][个個]?[群羣裙峮]|[群羣裙峮][号號]|月[费費][群羣裙峮]|管理[员員号號]|客服|侵[权權]|版[权權]|下[载載]|[删刪]除|整理|整合|[制製]作|入[团團]|[团團][队隊]$/i;
   const weak=/[群羣裙峮]|[资資]源|[书書]源|找[书書]|[广廣]播[剧劇]|qq|微信|威芯|vx/i;
   for (const [first,step,reason] of [[rows.length-1,-1,'書末宣傳區'],[0,1,'書首宣傳區']]) {
     let from=-1, lines=0, sure=0, codes=0;
@@ -574,9 +597,11 @@ function scan(text,rules=[],seed=[]) {
     const [a,b]=step<0?[from,rows.length-1]:[0,from];
     // 號碼按出現次數計算。每行都是廣告時兩行也算（同一句加群廣告在一行裡重複幾十次）。
     // 只是待確認時，不覆蓋區內已確定的廣告。
+    // 沒有號碼時，用分隔線和正文隔開的聲明區（————／popo团队／更多精彩小说联系上家入团…／如不慎侵犯…删除）也預先勾選。
+    const certain=codes>=3 || divider.test(at(from));
     if (from>=0 && (sure>=3 || sure>=2 && sure===lines && codes>=3) && sure*2>=lines && (codes>=3 || !hits.some(h=>h.i>=a && h.i<=b && h.kind==='ad'))) {
       for (let k=hits.length-1;k>=0;k--) if (hits[k].i>=a && hits[k].i<=b) hits.splice(k,1);
-      add(a,b,codes>=3?'ad':'check',reason);
+      add(a,b,certain?'ad':'check',reason);
     }
   }
   // 書中宣傳區：段落有縮排的書裡，連續幾行沒有縮排的加群、資源及版權聲明（更多小说资源尽在强鹿小说群：／中转一群：…／本作品来自互联网…）。
