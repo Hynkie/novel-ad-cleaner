@@ -56,7 +56,7 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
 .msg{text-align:center;padding:50px 20px}.msg strong{display:block;font-size:19px;margin-bottom:8px}
 #bar{background:var(--paper);position:fixed;bottom:0;left:0;right:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #21442d08}
 #bar .wrap{padding:14px 0 calc(14px + env(safe-area-inset-bottom))}#bar strong{font-size:17px;color:var(--green)}
-#bar .solid{min-width:144px}#bar .actions{gap:8px;flex-wrap:nowrap}#again{padding:11px 14px}.status{font-size:13px;color:var(--dim)}
+#bar .solid{min-width:144px}#format{font:inherit;font-size:14px;color:var(--ink);padding:9px 6px;border:1px solid #b4c6bc;border-radius:8px;background:var(--paper)}#bar .actions{gap:8px;flex-wrap:nowrap}#again{padding:11px 14px}.status{font-size:13px;color:var(--dim)}
 @media(max-width:800px){
   #sheet{gap:25px;grid-template-columns:1fr;padding:26px}.intro{max-width:100%}#start{padding:24px 0}.sample{margin-top:16px;padding-top:13px}
   #target{padding:25px 14px}#target>svg{width:75px;height:62px}#target p{font-size:15px;margin:5px 0 12px}
@@ -69,6 +69,7 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
   .file h2{font-size:16px}.file .quiet,.tools .quiet{font-size:13px}#filters{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:17px}
   #filters button{justify-content:space-between}.tools{margin:12px 0 7px}#bar strong{font-size:15px}
   #bar .solid{min-width:auto;white-space:nowrap;padding:11px 13px}.status{font-size:12px}.solid svg{display:none}
+  #bar .wrap{flex-wrap:wrap;row-gap:10px}#bar .actions{flex:1 0 100%}#again,#bar .solid{flex:1}
   #sheet{padding:21px}.sample p{font-size:16px}.file+button{font-size:13px}.quote{font-size:16px}
 }
 #rulesOpen{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--green)}
@@ -172,6 +173,7 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <div id="bar"><div class="wrap flex spread">
 <div aria-live="polite"><strong id="summary"></strong><div class="status" id="status">匯出 UTF-8 副本，原檔保持不變。</div></div>
 <div class="flex actions"><button type="button" class="plain" id="again">清除後再掃描</button>
+<select id="format" aria-label="匯出格式"><option value="">原格式</option><option value="txt">TXT</option><option value="epub">EPUB</option></select>
 <button type="button" class="solid" id="save"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 2V13M5 8L10 13 15 8M3 14V17H17V14"/></svg>匯出 TXT</button></div>
 </div></div>
 </section>
@@ -842,7 +844,7 @@ function matchRule(raw,rule,cache={}) {
   }
   return found;
 }
-const heading=/^(?:正文[\s:·-]*)?(?:第\s*[0-9零〇一二三四五六七八九十百千萬万兩两]+\s*[章卷回部節节集話话篇]|(?:chapter|ch\.?)\s*\d+\b|(?:卷|章)\s*[0-9一二三四五六七八九十百]+(?=$|[\s:、.·-]))/i;
+const heading=/^(?:正文[\s:·-]*)?(?:第\s*[0-9零〇一二三四五六七八九十百千萬万兩两]+\s*(?:[章卷集話话篇]|回(?!合)|部(?![分门門])|[節节](?![課课]))|(?:chapter|ch\.?)\s*\d+\b|(?:卷|章)\s*[0-9一二三四五六七八九十百]+(?=$|[\s:、.·-]))/i;
 const special=/^(?:序章|楔子|後記|后记|尾聲|尾声|終章|终章|番外(?:篇)?(?:[0-9零〇一二三四五六七八九十]+)?)(?=$|[\s·:、(【\]】)-])/;
 function chapterNumber(s){
   if(/^\d+$/.test(s))return Number(s);
@@ -907,7 +909,7 @@ function findHeadings(book){
 function chapterIndex(book) {
   const parts=findHeadings(book);
   if(parts.length){
-    if(book.slice(0,parts[0].start).trim())parts.unshift({start:0,title:'書前內容'});
+    if(book.slice(0,parts[0].start).trim())parts.unshift({start:0,title:'書前內容',front:true});
     else parts[0].start=0;
   }else if(book.length>4000){
     // 只供瀏覽，不切開段落，也不當作跨章重複的證據。
@@ -1808,6 +1810,43 @@ async function cleanEpub() {
   files.sort((a,b)=>(b.name==='mimetype')-(a.name==='mimetype'));
   return writeZip(files);
 }
+// 把清理後的文字做成 EPUB：依章節目錄一章一檔，附目錄。認不出章名時，照章節目錄的「第 N 段」切開。
+const esc=s=>s.replace(/[\0-\x08\x0B\x0C\x0E-\x1F￾￿]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+async function makeEpub(book,title) {
+  const parts=chapterIndex(book).slice(1);
+  if(!parts.length)parts.push({start:0,title,front:true});
+  const chapters=parts.map((p,k)=>{
+    const lines=book.slice(p.start,parts[k+1]?.start??book.length).split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
+    if(p.chunk || p.front)return {title:p.title,body:lines.map(s=>'<p>'+esc(s)+'</p>').join('\n')};
+    // 章名行後面隔著幾個空格接正文時，只把前面當章名。
+    const [head,...rest]=lines.shift().split(/\s{3,}/);
+    return {title:head,body:['<h2>'+esc(head)+'</h2>',...[rest.join(' '),...lines].filter(Boolean).map(s=>'<p>'+esc(s)+'</p>')].join('\n')};
+  });
+  const d=new Date(), time=((d.getFullYear()-1980)<<25|(d.getMonth()+1)<<21|d.getDate()<<16|d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1)>>>0;
+  const u=crypto.getRandomValues(new Uint8Array(16)); u[6]=u[6]&15|64; u[8]=u[8]&63|128;
+  const id='urn:uuid:'+[...u].map(x=>x.toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/,'$1-$2-$3-$4-');
+  const file=k=>'c'+String(k+1).padStart(4,'0')+'.xhtml', t=esc(title), list=f=>chapters.map((c,k)=>f(esc(c.title),file(k),k+1)).join('\n');
+  const xhtml=(head,body)=>'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh" lang="zh">\n'+
+    '<head><title>'+head+'</title><link rel="stylesheet" type="text/css" href="style.css"/></head>\n<body>\n'+body+'\n</body>\n</html>\n';
+  const files=[
+    ['mimetype','application/epub+zip'],
+    ['META-INF/container.xml','<?xml version="1.0" encoding="utf-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'],
+    ['OEBPS/content.opf','<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="zh">\n'+
+      '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">'+id+'</dc:identifier><dc:title>'+t+'</dc:title><dc:language>zh</dc:language><meta property="dcterms:modified">'+d.toISOString().replace(/\.\d+/,'')+'</meta></metadata>\n'+
+      '<manifest>\n<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n<item id="css" href="style.css" media-type="text/css"/>\n'+
+      list((c,f,n)=>'<item id="c'+n+'" href="'+f+'" media-type="application/xhtml+xml"/>')+'\n</manifest>\n<spine toc="ncx">\n'+list((c,f,n)=>'<itemref idref="c'+n+'"/>')+'\n</spine>\n</package>\n'],
+    ['OEBPS/nav.xhtml',xhtml('目錄','<nav epub:type="toc" id="toc"><h1>目錄</h1><ol>\n'+list((c,f)=>'<li><a href="'+f+'">'+c+'</a></li>')+'\n</ol></nav>')],
+    ['OEBPS/toc.ncx','<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n<head><meta name="dtb:uid" content="'+id+'"/></head>\n<docTitle><text>'+t+'</text></docTitle>\n<navMap>\n'+
+      list((c,f,n)=>'<navPoint id="n'+n+'" playOrder="'+n+'"><navLabel><text>'+c+'</text></navLabel><content src="'+f+'"/></navPoint>')+'\n</navMap>\n</ncx>\n'],
+    ['OEBPS/style.css','body{line-height:1.8}\nh2{font-size:1.3em;text-align:center;margin:1em 0 1.5em}\np{text-indent:2em;margin:0 0 .5em}\n'],
+    ...chapters.map((c,k)=>['OEBPS/'+file(k),xhtml(esc(c.title),c.body)])
+  ];
+  const enc=new TextEncoder();
+  return writeZip(await Promise.all(files.map(async([name,body])=>{
+    const data=enc.encode(body), store=name==='mimetype';
+    return {raw:enc.encode(name),flag:0,method:store?0:8,time,crc:crc32(data),full:data.length,data:store?data:await pipe(data,new CompressionStream('deflate-raw'))};
+  })));
+}
 
 const $=id=>document.getElementById(id);
 const kinds={all:'全部',ad:'建議清除',check:'待確認',info:'書訊與連結',repeat:'跨章重複',odd:'異常文字',custom:'自訂命中'};
@@ -1824,6 +1863,8 @@ const hints={
 let confirmed=new Set();
 let source=null, text='', bom=false, hits=[], filter='all', visible=[], group='', encodingLabel='', epub=null;
 const unit=()=>epub?'段':'行';
+// 匯出格式：預設和原檔相同，也可以改成 TXT 或 EPUB。「全部匯出」也照這個選擇。
+const format=()=>$('format').value||(epub?'epub':'txt');
 function el(tag,cls='',value='') {
   const n=document.createElement(tag);
   n.className=cls; n.textContent=value;
@@ -1832,7 +1873,7 @@ function el(tag,cls='',value='') {
 function update() {
   const n=hits.filter(h=>h.selected).length;
   $('summary').textContent='已選 '+n+' / '+hits.length+' 處';
-  $('status').textContent=n?(epub?'將另存清理後的 EPUB 副本，原檔不變。':'將另存 UTF-8 副本，原檔不變。'):round>1?'這一輪沒有勾選。匯出時仍包含前幾輪的清除。':'未選取任何項目，匯出時會保留全文。';
+  $('status').textContent=n?(format()==='epub'?'將另存清理後的 EPUB 副本，原檔不變。':'將另存 UTF-8 副本，原檔不變。'):round>1?'這一輪沒有勾選。匯出時仍包含前幾輪的清除。':'未選取任何項目，匯出時會保留全文。';
   $('batch').textContent=visible.every(h=>h.selected)?'取消此類勾選':'勾選此類全部';
   $('batch').hidden=filter==='all'||!visible.length;
   $('restore').hidden=!hits.length;
@@ -2087,7 +2128,7 @@ function show(k) {
   // 在別本書改了個人規則，切換過來時才依新規則重新掃描。
   if(b.stale){refresh(b.stale);b.stale=null;stash()}
   $('name').textContent=source.name;
-  $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
+  $('save').lastChild.data='匯出 '+format().toUpperCase();
   notice(...b.note);
   if(b.note[1])$('encoding').value=b.encoding;
   $('start').hidden=true; $('review').hidden=false;
@@ -2201,14 +2242,17 @@ $('again').onclick=()=>{
   window.scrollTo(0,0);
 };
 async function exportBook() {
-  if(epub){
+  const title=source.name.replace(/\.(txt|epub)$/i,'');
+  if(format()==='epub'){
     $('status').textContent='正在打包 EPUB…';
-    await download(await cleanEpub(),source.name.replace(/\.epub$/i,'')+'（已清理）.epub');
+    // EPUB 原檔保留原本的檔案和目錄；TXT 依章名重新分章。
+    await download(epub?await cleanEpub():await makeEpub(clean(text,hits),title),title+'（已清理）.epub');
   }else{
     const blob=new Blob([bom?'\uFEFF':'',clean(text,hits)],{type:'text/plain;charset=utf-8'});
-    await download(blob,source.name.replace(/\.txt$/i,'')+'（已清理）.txt');
+    await download(blob,title+'（已清理）.txt');
   }
 }
+$('format').onchange=()=>{$('save').lastChild.data='匯出 '+format().toUpperCase();update()};
 const failure=e=>e?.code==='declined'?'已取消下載。':e?.code==='unavailable'?'這裡無法下載檔案，請改用離線 HTML 版本。':'匯出失敗，原檔沒有改動。';
 $('save').onclick=async()=>{
   $('save').disabled=true;
