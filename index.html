@@ -1178,8 +1178,10 @@ function analyse(text,rows,base,rules,seed=[]) {
   // 反過來，少了最後一位的寫法較少見（77949599），兩個都記住。
   const times=n=>seen.get(n)?.lines.size||0;
   for(const n of [...numbers])if(!mine.has(n) && [...numbers].some(m=>m!==n && n.length-m.length<=2 && n.startsWith(m) && times(n)<times(m)))numbers.delete(n);
-  const fresh=[...seen].filter(([num,x])=>!numbers.has(num) && new Set(num).size>=3 && x.lines.size>=3 && x.forms.size>=2 &&
-    [...x.forms].some(f=>/[^0-9０-９\s\p{P}\p{S}]/u.test(f))).map(([num])=>num);
+  // 只在兩段出現時，每種寫法都須混用阿拉伯數字和圈號、諧音字等（5四519197⒎、545⑴919⑺7）才算。
+  const odd=f=>/[^0-9０-９\s\p{P}\p{S}]/u.test(f), mixed=f=>/[0-9０-９]/.test(f) && odd(f);
+  const fresh=[...seen].filter(([num,x])=>!numbers.has(num) && new Set(num).size>=3 && x.forms.size>=2 &&
+    (x.lines.size>=3 && [...x.forms].some(odd) || x.lines.size===2 && [...x.forms].every(mixed))).map(([num])=>num);
   // 已知號碼加上緊貼的諧音字（618056767 就）不另算一個號碼。
   for(const num of fresh)if(![...numbers,...fresh].some(n=>n!==num && num.includes(n))){numbers.add(num);repeated.add(num)}
   function collect(key,x) {
