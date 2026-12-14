@@ -84,6 +84,15 @@ mark{border-radius:3px;color:#66501c;background:#fff1c9;box-decoration-break:clo
 .proof{font-size:12px;padding:2px 6px;color:#415777;background:#edf0f6;border-radius:4px}
 .other{text-decoration:underline dashed #b08a3a;text-decoration-thickness:1.5px;text-underline-offset:4px}
 #bar{z-index:2}
+#shelfLine{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+#shelf{display:flex;gap:8px;overflow-x:auto;flex:1;min-width:0;padding:4px}
+#shelf button{display:flex;gap:8px;align-items:center;flex-shrink:0;max-width:16em;padding:7px 12px;border:1px solid var(--line);background:var(--paper);font-size:14px}
+#shelf button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shelf button b{font-variant-numeric:tabular-nums;color:var(--dim)}
+#shelf button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}
+#shelf button[aria-pressed=true] b{color:#def6ed}#shelf button:hover{border-color:var(--green)}
+#saveAll{flex-shrink:0;white-space:nowrap;font-size:14px;color:var(--green)}
+@media(max-width:550px){#shelf button{max-width:10em;padding:6px 10px}#saveAll{padding:6px 8px}}
 dialog{background:var(--paper);color:var(--ink);border:none;width:min(760px,94vw);padding:0;border-radius:16px;max-height:91vh;max-height:91dvh;box-shadow:0 16px 72px #102d2333}
 dialog::backdrop{background:rgba(18,38,32,.45)}
 body:has(dialog[open]){overflow:hidden}
@@ -131,7 +140,7 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <button id="rulesOpen" class="plain"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><path d="M1 4H4M8 4H15M1 12H8M12 12H15"/><circle cx="6" cy="4" r="2"/><circle cx="10" cy="12" r="2"/></svg>個人規則 <b id="ruleCount">0</b></button></div>
 </div></header>
 <main class="wrap">
-<input type="file" id="source" accept=".txt,.epub,text/plain,application/epub+zip" hidden>
+<input type="file" id="source" accept=".txt,.epub,text/plain,application/epub+zip" multiple hidden>
 <div id="notice" role="status" hidden><span id="warning"></span><select id="encoding" aria-label="文字編碼" hidden><option value="">選擇原始編碼</option><option value="big5">Big5</option><option value="gb18030">GB18030 / GBK</option></select></div>
 <section id="start">
 <div id="sheet">
@@ -145,11 +154,12 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 <div id="target">
 <svg width="108" height="92" viewBox="0 0 108 92" fill="none" aria-hidden="true"><ellipse cx="53" cy="83" rx="41" ry="4" fill="#d6e8de"/><g transform="rotate(-10 49 43)"><rect x="24" y="12" width="48" height="65" rx="5" fill="#d3e5da" stroke="#73978a" stroke-width="1.5"/></g><rect x="33" y="6" width="49" height="70" rx="5" fill="#fffefa" stroke="#24604f" stroke-width="1.8"/><path d="M43 19H61M43 30H71M43 39H71M43 48H64M43 57H54" stroke="#78998c" stroke-width="2" stroke-linecap="round"/><path d="M42 39H57" stroke="#d57a5d" stroke-width="5" opacity=".58"/><circle cx="77" cy="62" r="17" fill="#13634e"/><path d="M77 70V55M70 62L77 55L84 62" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <p>把 TXT 或 EPUB 檔拖到這裡</p><button type="button" id="choose" class="solid">選擇 TXT / EPUB 檔案</button>
-<div class="quiet">在這部裝置上處理，原檔不會被改動</div>
+<div class="quiet">一次最多 5 本・在這部裝置上處理，原檔不會被改動</div>
 </div></div>
 <p class="quiet" id="help"><b>準備匯入小書匠？</b> 掃描後先查看「待確認」，再將匯出的 UTF-8 文字檔匯入小書匠。</p>
 </section>
 <section id="review" hidden>
+<div id="shelfLine" hidden><nav id="shelf" aria-label="已載入的書稿"></nav><button type="button" class="plain" id="saveAll"></button></div>
 <div class="headline"><div class="file"><h2 id="name"></h2><p class="quiet" id="meta"></p></div></div>
 <div class="toolbar">
 <nav id="filters" class="flex" aria-label="篩選掃描結果"></nav>
@@ -1567,7 +1577,7 @@ const hints={
   odd:'含變形群號、密集符號、罕見字元或異常數字。間隔規律只供核對。',
   custom:'已勾選完整相符的文字及你在本書確認的變體。取消勾選即可還原。'
 };
-const confirmed=new Set();
+let confirmed=new Set();
 let source=null, text='', bom=false, hits=[], filter='all', visible=[], group='', encodingLabel='', epub=null;
 const unit=()=>epub?'段':'行';
 function el(tag,cls='',value='') {
@@ -1582,6 +1592,8 @@ function update() {
   $('batch').textContent=visible.every(h=>h.selected)?'取消此類勾選':'勾選此類全部';
   $('batch').hidden=filter==='all'||!visible.length;
   $('restore').hidden=!hits.length;
+  const tab=$('shelf').children[current];
+  if(tab){tab.lastChild.textContent=n;tab.title=source.name+'，已選 '+n+' 處'}
 }
 function matches(h,k){
   return k==='all'||h.kind===k||Boolean(h[k]);
@@ -1705,78 +1717,140 @@ function guessEncoding(bytes) {
   const gb=rate('gb18030'), big=rate('big5'), [best,top,other]=gb>=big?['gb18030',gb,big]:['big5',big,gb];
   return top>=0.9 && top-other>=0.2?best:'';
 }
-async function openFile(file,encoding='utf-8') {
-  if(!file || !$('review').hidden) return;
+// 讀取並掃描一個檔案。成功時傳回書稿，失敗時傳回 {error}；判斷不出編碼時另加 enc。
+async function readBook(file,encoding='utf-8') {
   const isEpub=/\.epub$/i.test(file.name);
-  if(!isEpub && !/\.txt$/i.test(file.name)) return notice('請選擇副檔名為 .txt 或 .epub 的檔案。');
-  source=file;
-  notice('正在讀取及掃描…');
-  let bytes;
+  if(!isEpub && !/\.txt$/i.test(file.name)) return {error:'請選擇副檔名為 .txt 或 .epub 的檔案。'};
+  let bytes, text='', epub=null;
   try {bytes=new Uint8Array(await file.arrayBuffer())}
-  catch {return notice('讀不到檔案。請先確認它已下載到這部裝置。')}
-  if(file!==source) return;
+  catch {return {error:'讀不到檔案。請先確認它已下載到這部裝置。'}}
   if(bytes[0]===255 && bytes[1]===254) encoding='utf-16le';
   if(bytes[0]===254 && bytes[1]===255) encoding='utf-16be';
-  bom=encoding==='utf-8' && bytes[0]===239 && bytes[1]===187 && bytes[2]===191;
-  epub=null;
+  const bom=encoding==='utf-8' && bytes[0]===239 && bytes[1]===187 && bytes[2]===191;
   if(isEpub){
-    let book;
-    try {book=await readEpub(bytes)}
-    catch {return notice('無法讀取這份 EPUB。它可能有 DRM 加密或已損壞，也可能是瀏覽器版本太舊。')}
-    if(file!==source) return;
-    epub=book; text=book.text;
+    try {epub=await readEpub(bytes)}
+    catch {return {error:'無法讀取這份 EPUB。它可能有 DRM 加密或已損壞，也可能是瀏覽器版本太舊。'}}
+    text=epub.text;
   }
   let guessed=false;
   if(!isEpub)try {text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}
   catch {
     const guess=encoding==='utf-8'?guessEncoding(bytes):'';
     try {if(!guess)throw 0; text=new TextDecoder(guess,{fatal:true}).decode(bytes); encoding=guess; guessed=true}
-    catch {
-      $('encoding').value='';
-      return notice('無法以 '+encoding.toUpperCase()+' 讀取。請選擇原檔編碼，或另存 UTF-8 後再試。',true);
-    }
+    catch {return {error:'無法以 '+encoding.toUpperCase()+' 讀取。請選擇原檔編碼，或另存 UTF-8 後再試。',enc:true}}
   }
   // 零星的空字元（\0，下載或轉檔留下的）直接略過；很多個則多半不是純文字。
   const nul=(text.match(/\0/g)||[]).length;
-  if(nul*1000>text.length) return notice('檔案含有非文字資料，請先另存為 UTF-8 純文字。');
+  if(nul*1000>text.length) return {error:'檔案含有非文字資料，請先另存為 UTF-8 純文字。'};
   if(nul) text=text.replace(/\0/g,'');
-  if(!text.trim()) return notice('檔案是空白的，請選擇有內容的 TXT。');
-  hits=scan(text,rules);round=1;
-  $('name').textContent=file.name;
-  encodingLabel=(epub?'EPUB　·　'+epub.chapters.length+' 個內容檔':encoding.toUpperCase())+'　·　'+text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit();
-  $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
-  filter='all';group='';render();
+  if(!text.trim()) return {error:'檔案是空白的，請選擇有內容的 TXT。'};
   // 以 Big5 或 GBK 讀取時保留編碼選單，讀者看到亂碼可以隨時改選。
   const legacy=encoding==='big5' || encoding==='gb18030', name=encoding==='big5'?'Big5':'GB18030 / GBK';
   const auto=legacy?(guessed?'這份檔案不是 UTF-8，已自動判斷為 '+name+'。':'已以 '+name+' 讀取。')+'如果內容是亂碼，請改選原始編碼：':'';
-  notice([epub?.skipped?epub.skipped+' 個內容檔無法解析，已原樣保留，沒有掃描。':nul?'已略過檔案中 '+nul+' 個空字元（\\0）。它不是文字，匯出的檔案不會保留。':'',auto].filter(Boolean).join(' '),legacy);
-  if(legacy)$('encoding').value=encoding;
+  return {source:file,text,bom,epub,encoding,hits:scan(text,rules),round:1,filter:'all',group:'',confirmed:new Set(),stale:null,
+    encodingLabel:(epub?'EPUB　·　'+epub.chapters.length+' 個內容檔':encoding.toUpperCase())+'　·　'+text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+(epub?'段':'行'),
+    note:[[epub?.skipped?epub.skipped+' 個內容檔無法解析，已原樣保留，沒有掃描。':nul?'已略過檔案中 '+nul+' 個空字元（\\0）。它不是文字，匯出的檔案不會保留。':'',auto].filter(Boolean).join(' '),legacy]};
+}
+// 一次最多載入 5 本，用上方的書名切換。每本各自保留勾選、篩選和「清除後再掃描」的輪次。
+const most=5;
+let books=[], current=-1, loading=false, waiting=[];
+function stash() {
+  Object.assign(books[current],{source,text,bom,hits,filter,group,encodingLabel,epub,round,confirmed});
+}
+function load(b) {
+  ({source,text,bom,hits,filter,group,encodingLabel,epub,round,confirmed}=b);
+}
+function shelf() {
+  $('shelfLine').hidden=books.length<2;
+  $('shelf').replaceChildren(...books.map((b,k)=>{
+    const tab=el('button'), n=b.hits.filter(h=>h.selected).length;
+    tab.type='button';
+    tab.append(el('span','',b.source.name.replace(/\.(txt|epub)$/i,'')),el('b','',n));
+    tab.title=b.source.name+'，已選 '+n+' 處';
+    tab.setAttribute('aria-pressed',k===current);
+    tab.onclick=()=>{if(k!==current)show(k)};
+    return tab;
+  }));
+  $('saveAll').textContent='全部匯出（'+books.length+' 本）';
+}
+function show(k) {
+  if(current>=0)stash();
+  current=k; waiting=[];
+  const b=books[k];
+  load(b);
+  // 在別本書改了個人規則，切換過來時才依新規則重新掃描。
+  if(b.stale){refresh(b.stale);b.stale=null;stash()}
+  $('name').textContent=source.name;
+  $('save').lastChild.data=epub?'匯出 EPUB':'匯出 TXT';
+  notice(...b.note);
+  if(b.note[1])$('encoding').value=b.encoding;
   $('start').hidden=true; $('review').hidden=false;
+  shelf(); render();
   window.scrollTo(0,0);
+  $('shelf').children[k]?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+// 判斷不出編碼的檔案排隊，在提示列選擇原始編碼後再載入。
+function ask(prefix,named) {
+  const [file,r]=waiting[0];
+  notice([prefix,(named?'「'+file.name+'」':'')+r.error].filter(Boolean).join(' '),true);
+  $('encoding').value='';
+}
+async function openFiles(list,encoding,rest=[]) {
+  if(!list.length || loading) return;
+  const room=most-books.length, named=list.length>1 || books.length>0 || rest.length>0;
+  if(room<=0) return notice('一次最多 '+most+' 本。請先關閉一本書稿，再載入另一本。');
+  const files=list.slice(0,room), lines=[], failed=[], first=books.length;
+  loading=true;
+  for(const [k,file] of files.entries()){
+    notice(files.length>1?'正在讀取及掃描第 '+(k+1)+' / '+files.length+' 本…':'正在讀取及掃描…');
+    await new Promise(r=>{setTimeout(r,50);requestAnimationFrame(()=>setTimeout(r))});
+    const book=await readBook(file,encoding);
+    if(!book.error) books.push(book);
+    else if(book.enc) failed.push([file,book]);
+    else lines.push((named?'「'+file.name+'」':'')+book.error);
+  }
+  loading=false;
+  if(list.length>room) lines.unshift('一次最多 '+most+' 本，沒有載入'+list.slice(room).map(f=>'「'+f.name+'」').join('、')+'。');
+  if(books.length>first) show(first);
+  waiting=[...rest,...failed];
+  const extra=lines.join(' ');
+  if(waiting.length) ask(extra,named);
+  else if(current>=0 && books.length>first) {if(extra)notice([extra,books[current].note[0]].filter(Boolean).join(' '),books[current].note[1])}
+  else notice(extra);
 }
 $('choose').onclick=()=>$('source').click();
-$('source').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-// 自動判斷的編碼不對時，讀者改選後以新編碼重新載入同一份檔案。
-$('encoding').onchange=e=>{
-  const file=source, enc=e.target.value;
-  if(!enc || !file)return;
-  if(!$('review').hidden)$('reset').onclick();
-  openFile(file,enc);
+$('source').onchange=e=>{openFiles([...e.target.files]);e.target.value=''};
+// 讀者改選編碼：載入排隊中的檔案，或以新編碼重新讀取目前這本（留在原位置）。
+$('encoding').onchange=async e=>{
+  const enc=e.target.value;
+  if(!enc || loading)return;
+  if(waiting.length){const [[file],...rest]=waiting; return openFiles([file],enc,rest)}
+  if(current<0)return;
+  loading=true; notice('正在讀取及掃描…');
+  const book=await readBook(source,enc);
+  loading=false;
+  if(book.error){notice(book.error,true);$('encoding').value='';return}
+  books[current]=book;
+  const k=current; current=-1; show(k);
 };
 document.ondragover=e=>{e.preventDefault();$('target').classList.add('over')};
 document.ondragleave=e=>{if(!e.relatedTarget)$('target').classList.remove('over')};
 document.ondrop=e=>{
   e.preventDefault();$('target').classList.remove('over');
   if($('ruleBox').open)return;
-  if(!$('review').hidden) return notice('請先關閉目前書稿，再載入另一份。');
-  if(e.dataTransfer.files.length!==1)return notice('請一次選擇一份 TXT 或 EPUB。');
-  openFile(e.dataTransfer.files[0]);
+  openFiles([...e.dataTransfer.files]);
 };
+// 關閉目前這本，切換到旁邊一本；全部關閉後回到開始畫面。
 $('reset').onclick=()=>{
-  confirmed.clear();
+  books.splice(current,1);
+  const next=Math.min(current,books.length-1);
+  current=-1;
+  if(next>=0)return show(next);
+  confirmed=new Set(); waiting=[];
   source=null; text=''; hits=[]; visible=[]; bom=false; epub=null; round=1;
   $('list').replaceChildren(); $('name').textContent=''; $('meta').textContent='';
   $('group').replaceChildren();group='';
+  $('shelfLine').hidden=true; $('shelf').replaceChildren();
   $('review').hidden=true; $('start').hidden=false;notice('');$('choose').focus();
 };
 // 發佈在 claude.ai 時頁面不能自行下載，改用平台的下載功能。直接開啟 HTML 時照舊。
@@ -1816,23 +1890,47 @@ $('again').onclick=()=>{
   round++;
   encodingLabel=encodingLabel.replace(/[\d,]+ [行段]$/,text.split(/\r\n?|\n/).length.toLocaleString('en-US')+' '+unit());
   filter='all';group='';render();
-  notice('第 '+round+' 輪：已清除上一輪勾選的 '+cut.length+' 處，下面是清理後文字重新掃描的結果。匯出時會包含每一輪的清除；想從頭再來，請關閉書稿後重新載入原檔。');
+  books[current].note=['第 '+round+' 輪：已清除上一輪勾選的 '+cut.length+' 處，下面是清理後文字重新掃描的結果。匯出時會包含每一輪的清除；想從頭再來，請關閉書稿後重新載入原檔。',false];
+  notice(...books[current].note);
   window.scrollTo(0,0);
 };
+async function exportBook() {
+  if(epub){
+    $('status').textContent='正在打包 EPUB…';
+    await download(await cleanEpub(),source.name.replace(/\.epub$/i,'')+'（已清理）.epub');
+  }else{
+    const blob=new Blob([bom?'\uFEFF':'',clean(text,hits)],{type:'text/plain;charset=utf-8'});
+    await download(blob,source.name.replace(/\.txt$/i,'')+'（已清理）.txt');
+  }
+}
+const failure=e=>e?.code==='declined'?'已取消下載。':e?.code==='unavailable'?'這裡無法下載檔案，請改用離線 HTML 版本。':'匯出失敗，原檔沒有改動。';
 $('save').onclick=async()=>{
   $('save').disabled=true;
   try {
-    if(epub){
-      $('status').textContent='正在打包 EPUB…';
-      await download(await cleanEpub(),source.name.replace(/\.epub$/i,'')+'（已清理）.epub');
-    }else{
-      const blob=new Blob([bom?'\uFEFF':'',clean(text,hits)],{type:'text/plain;charset=utf-8'});
-      await download(blob,source.name.replace(/\.txt$/i,'')+'（已清理）.txt');
-    }
+    await exportBook();
     $('status').textContent='已請瀏覽器下載，請查看下載項目。';
   }
-  catch(e) {$('status').textContent=e?.code==='declined'?'已取消下載。':e?.code==='unavailable'?'這裡無法下載檔案，請改用離線 HTML 版本。':'匯出失敗，原檔沒有改動。'}
+  catch(e) {$('status').textContent=failure(e)}
   $('save').disabled=false;
+};
+// 全部匯出：依每本目前的勾選逐本下載。瀏覽器問是否允許下載多個檔案時，請選允許。
+$('saveAll').onclick=async()=>{
+  stash();
+  const here=current, missed=[];
+  let error=null;
+  $('save').disabled=$('saveAll').disabled=true;
+  for(const [k,b] of books.entries()){
+    load(b);
+    if(b.stale){refresh(b.stale);b.stale=null;Object.assign(b,{hits,filter})}
+    $('status').textContent='正在匯出第 '+(k+1)+' / '+books.length+' 本…';
+    try {await exportBook(); await new Promise(r=>setTimeout(r,300))}
+    catch(e) {missed.push(b.source.name);error=e;if(e?.code==='unavailable')break}
+  }
+  load(books[here]);
+  $('save').disabled=$('saveAll').disabled=false;
+  update();
+  $('status').textContent=error?.code==='unavailable'?failure(error):
+    '已請瀏覽器下載 '+(books.length-missed.length)+' 個檔案'+(missed.length?'，'+missed.length+' 本沒有匯出：'+failure(error):'，請查看下載項目。');
 };
 
 const keyName='txt-ad-scan.personal.v1';
@@ -1900,16 +1998,22 @@ function saveRules(apply='') {
   }catch{storageOK=false}
   library();
   if($('review').hidden)return;
+  refresh(new Set(apply?[apply]:[]));
+  // 其他已載入的書稿，切換過去或全部匯出時才重新掃描。
+  for(const b of books)if(b!==books[current]){b.stale??=new Set();if(apply)b.stale.add(apply)}
+  render();
+  if(!$('picker').hidden && $('ruleBox').open)refreshPicker(false);
+}
+// 依目前規則重新掃描這本書，保留原有的勾選；apply 列出剛改動的規則，它們的標記改用預設勾選。
+function refresh(apply) {
   const before=new Map(hits.map(h=>[h.start+':'+h.end,h]));
   // 只在目前書稿套用已確認的變體，不把這項選擇寫入規則備份。
   hits=scan(text,rules.map(r=>confirmed.has(r.value)?{...r,confirmed:true}:r));
   for(const h of hits) {
     const old=before.get(h.start+':'+h.end);
-    if(old && h.rule!==apply && old.kind===h.kind && !!old.custom===!!h.custom)h.selected=old.selected;
+    if(old && !apply.has(h.rule) && old.kind===h.kind && !!old.custom===!!h.custom)h.selected=old.selected;
   }
   if(!hits.some(h=>matches(h,filter)))filter='all';
-  render();
-  if(!$('picker').hidden && $('ruleBox').open)refreshPicker(false);
 }
 function setEntry(value,similar=false){
   $('pattern').value=value;
