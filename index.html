@@ -347,6 +347,17 @@ function scan(text,rules=[],seed=[]) {
         // 下面重複的章名後面多了號碼雜字（小蝎子不见了!6⒈⒏O⑤⑥76.7）也算同一個章名。
         const junk=x=>x.length<=24 && /\p{N}/u.test(x) && !/\p{Script=Han}/u.test(x);
         if (next && (next===title || p===i && title.endsWith(next) || next.startsWith(title) && junk(next.slice(title.length)))) { add(i,e,'ad','轉載網頁的重複章名'); titleRows.push(rows[j].start); i=e; continue; }
+        // 章名被插入的廣告行切成幾行（约法三 章／(资源裙…)／上 (微H) <作茧…PO18 臉紅心跳），下面原樣重複同幾行時，連同上面幾行一併刪除。
+        if (next && p===i) {
+          let h=i;
+          for (let k=i-1;k>=i-3 && at(k);k--)
+            if (at(j+i-k)===title && rows.slice(k,i).every((_,x)=>at(k+x)===at(j+x))) {h=k; break}
+          if (h<i) {
+            // 上面幾行已標出的廣告（插入的那一行）併入整區。
+            for (let x=hits.length;x--;) if (hits[x].i>=h && hits[x].j<i) hits.splice(x,1);
+            add(h,e,'ad','轉載網頁的重複章名'); titleRows.push(rows[j].start); i=e; continue;
+          }
+        }
       }
     }
     // POPO 網頁的章名區（章名 < 書名 ( 作者 ) | POPO原創市集、来源网址、抓取標記 shuise），下面接著同一個章名時整區刪除。
@@ -556,6 +567,7 @@ function scan(text,rules=[],seed=[]) {
   // 其他地方緊接「整合、製作、推文」等字，或前後都不是文字而至少一邊是空白或符號時，連同包夾的符號一併刪除。
   const g = '[\\s　.·]?', sentence = /[\p{L}\p{N}，。！？、；：“”「」『』…,!?;:]/u;
   const toolWord = new RegExp('^(?:[资資]'+g+'源(?:'+g+'[组組群裙])?|整'+g+'[合理]|烝'+g+'哩|[制製]'+g+'作|推'+g+'文|公'+g+'[众眾]'+g+'[号號])');
+  const resource = new RegExp('^[资資]'+g+'源');
   const reach = '(?:公'+g+'[众眾]'+g+'[号號]|[抠摳扣]'+g+'[抠摳扣]|qq|企'+g+'[鹅鵝])';
   const crews = new Map();
   const crewName = new RegExp('(\\p{Script=Han})'+g+'(\\p{Script=Han})[^\\p{L}\\r\\n]{0,3}$','u');
@@ -577,6 +589,8 @@ function scan(text,rules=[],seed=[]) {
         while (b<raw.length) {
           if ((w=raw.slice(b).match(toolWord))) {b+=w[0].length; tool=true}
           else if (/\p{N}/u.test(raw[b]) || !sentence.test(raw[b])) b++;
+          // 名號和「資源組」之間夾著一個句號（鳳閣。資源組製作）。
+          else if (!/[\p{L}\p{N}]/u.test(raw[b]) && resource.test(raw.slice(b+1))) b++;
           else break;
         }
         // 緊接的號碼（貳呜 尔陸贰凌铃菱钯）也一併刪除。
@@ -799,6 +813,17 @@ function scan(text,rules=[],seed=[]) {
   if(doubled.length>=3)for(const [i,a,b] of doubled)add(i,i,'ad','重複的章號',a,b);
   const exact=numbered.filter(x=>x[3]).length;
   if(exact>=3 && exact*2>=tagged)for(const [i,a,b] of numbered)add(i,i,'ad','重複的章號',a,b);
+  // 作者附言裡自己的群（有需要的可以加群领取PDF，在群文件里。／Q群号：962570972）：號碼全書只出現一次，
+  // 上一段是沒被標出的正文句子、提到加群，改列待確認，預設保留。
+  for(const h of hits){
+    if(h.reason!=='群號或聯絡方式' || h.i!==h.j || text.slice(rows[h.i].start,h.start).trim() || text.slice(h.end,rows[h.i].end).trim())continue;
+    const n=text.slice(h.start,h.end).match(/\d{6,12}/g);
+    if(n?.length!==1 || text.indexOf(n[0])!==text.lastIndexOf(n[0]))continue;
+    let p=h.i-1;
+    while(p>=0 && p>h.i-4 && !at(p))p--;
+    if(p<0 || !at(p) || hits.some(x=>x.start<rows[p].end && x.end>rows[p].start))continue;
+    if(/加群|[进進入]群/.test(at(p)) && /[。！？!]/.test(at(p))){h.kind='check';h.selected=false;h.own=true;h.reason='作者附言裡的群號，可能是作者自己的群'}
+  }
   const result=analyse(text,rows,hits,rules,seed,titleRows);
   result.titleRows=titleRows;
   return result;
@@ -930,12 +955,13 @@ function findHeadings(book){
   return titles.sort((a,b)=>a.start-b.start);
 }
 function chapterIndex(book,marks=[]) {
-  const parts=findHeadings(book);
-  // 認不出章號時，改用轉載網頁標題下面保留的章名行（marks 是它們在 book 裡的位置）。
-  if(!parts.length)for(const start of marks){
+  const parts=findHeadings(book), known=new Set(parts.map(x=>x.start));
+  // 轉載網頁標題下面保留的章名行（marks 是它們在 book 裡的位置）也算章名：認不出章號、或只有番外等部分章節帶章號時補上。
+  for(const start of marks){
     const title=book.slice(start).match(/^[^\r\n]*/)[0].trim();
-    if(title)parts.push({start,title});
+    if(title && !known.has(start)){parts.push({start,title});known.add(start)}
   }
+  parts.sort((a,b)=>a.start-b.start);
   if(parts.length){
     if(book.slice(0,parts[0].start).trim())parts.unshift({start:0,title:'書前內容',front:true});
     else parts[0].start=0;
@@ -1070,6 +1096,8 @@ function knownNumbers(t,numbers,whole,script) {
   for(const run of digitRuns(t,true))for(const num of numbers)
     for(const [p,len] of places(run.s,num)){
       let a=run.at[p], b=past(t,run.at[p+len-1]), s='', at=[];
+      // 號碼前多出的一個相同數字隔著句子標點（“……唔……”/5④51⑼1977，「唔」讀作五）是正文，不算進號碼。
+      if(len>num.length && run.s.slice(p+1,p+len)===num && stop.test(t.slice(run.at[p],run.at[p+1])))a=run.at[p+1];
       // 同一串號碼後只剩一兩個數字字就到段尾（…⑶伍靈）時一併刪除：書中記住的號碼可能少了最後一位。
       // 號碼是純阿拉伯數字時（Q群924118003儿。），後面的諧音字是正文。
       const more=run.at.slice(p+len);
@@ -1205,8 +1233,9 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
   for(const h of base)if(h.kind==='ad')
     for(const piece of text.slice(h.start,h.end).split(/[、，,;；/\r\n]|\s{2,}/))
       for(const run of digitRuns(piece)){const n=bare(piece,run); if(n>=8 && n<=12)numbers.add(run.s.slice(0,n))}
-  // 緊接「Q群」等加群字眼的號碼也算，即使夾在正文段落裡。
-  for(const {raw} of rows)if(/[群羣裙峮郡㪊qｑ扣叩寇]/i.test(raw))
+  // 緊接「Q群」等加群字眼的號碼也算，即使夾在正文段落裡；作者附言裡自己的群除外。
+  const own=new Set(base.filter(h=>h.own).map(h=>h.i));
+  for(const {raw} of rows.filter((_,i)=>!own.has(i)))if(/[群羣裙峮郡㪊qｑ扣叩寇]/i.test(raw))
     for(const piece of raw.split(/[、，,;；/]|\s{2,}/))
       for(const run of digitRuns(piece)){
         const n=bare(piece,run);
