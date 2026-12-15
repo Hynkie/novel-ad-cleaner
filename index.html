@@ -1566,7 +1566,9 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
     const run=digitRuns(seg).find(r=>r.s.length>=8 && r.s.length<=12);
     const form=run && seg.slice(run.at[0],past(seg,run.at.at(-1)));
     // 用空格、逗號、句點、橫線分開的數字（1104，1106，1108）是正文。
-    if(!run || !/[^0-9]/.test(form) || /[\s，,、.。:：\-·—]/.test(form) || digitRuns(seg).length>1)return;
+    // 純阿拉伯數字須兩邊包著同一個符號（。               /329470254/）。
+    const wrapped=/^\s*([^\p{L}\p{N}\s])\d{8,12}\1$/u.test(seg);
+    if(!run || !/[^0-9]/.test(form) && !wrapped || /[\s，,、.。:：\-·—]/.test(form) || digitRuns(seg).length>1)return;
     if(!close)place(i,start,end,'孤立的變形號碼');
     else place(i,start+close,start+close+seg.length,'孤立的變形號碼');
   });
