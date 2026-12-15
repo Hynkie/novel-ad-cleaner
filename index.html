@@ -361,31 +361,56 @@ function scan(text,rules=[],seed=[]) {
   const echo=i=>{
     const t=at(i);
     if (t.length>80 || heading.test(t)) return;
-    for (let j=i+1;j<=i+4 && j<rows.length;j++) { const u=at(j); if (u && u.length<t.length && heading.test(u) && t.endsWith(u)) return [t.slice(0,-u.length).trim().split(/\s+/).pop(),j]; }
+    for (let j=i+1;j<=i+4 && j<rows.length;j++) { const u=at(j); if (u && u.length<t.length && heading.test(u) && t.endsWith(u)) return [t.slice(0,-u.length).trim().split(/\s+/).pop().replace(/\d+/g,'#'),j]; }
   };
   const echoes=new Map();
   rows.forEach((_,i)=>{ const e=echo(i); if (e && e[0].length>=2) echoes.set(e[0],(echoes.get(e[0])||0)+1); });
   // 每章重複的模板字只在出現三次以上時刪除；書首提到的書名、正文裡寫到的不算。
   // 章名前每次都多了同一個書名（03章 【ABO】【GL】我说她是娇花（微H纯爱）第二章 刻意引诱 H）：連同前面的序號刪除，只留「第N章…」。
+  // 只差在數字的也算同一個（(13鲜币)第十七章、(15鲜币)二十九章、(20鲜币)完结 的付費標籤）。
   const inner=/第\s*[0-9零〇一二三四五六七八九十百千萬万兩两]+\s*[章回节節]/;
   const named=i=>{
     const t=at(i);
     if (t.length>80 || heading.test(t)) return;
     const m=t.match(inner), before=m && t.slice(0,m.index);
-    if (!before || before.length>40 || /[。！？!?“”「」]|[【\[(（『<《]\s*$/.test(before)) return;
-    return [before.replace(/^\d{1,4}\s*[章节節]?\s*/,'').trim(),m.index];
+    if (before && before.length<=40 && !/[。！？!?“”「」]|[【\[(（『<《]\s*$/.test(before)) return [before.replace(/^\d{1,4}\s*[章节節]?\s*/,'').trim().replace(/\d+/g,'#'),m.index];
+    const tag=t.match(/^[(（【\[][^()（）【】\[\]]{1,10}[)）】\]]\s*/);
+    if (tag && /^(?:[零〇一二三四五六七八九十百千]+\s*[章回]|完[结結]|番外|楔子|尾[声聲]|序章)/.test(t.slice(tag[0].length))) return [tag[0].trim().replace(/\d+/g,'#'),tag[0].length];
   };
   const names=new Map();
   rows.forEach((_,i)=>{ const n=named(i); if (n && n[0].length>=2) names.set(n[0],(names.get(n[0])||0)+1); });
   // 每章末尾網站模板的「以下正文」（【作家想说的话：】…／---／以下正文），連同緊接在上面的短分隔線。
   const marker=/^(?:以下(?:是|为|為)?正文|正文(?:开始|開始|如下))[:：]?$/, markers=rows.filter(r=>marker.test(r.raw.trim())).length;
+  // 分頁閱讀網站（肉肉屋）每頁前後的框：分卷阅读N、書名 作者:…、-、- 肉肉屋。
+  // 頁面在句子中間切開（可是他的嗅觉过／…／分灵敏）時，連同換行一起刪除，把上下兩段接回去。
+  const page=/^分卷[阅閱][读讀]\s*\d+$/, framed=new Set();
+  if (rows.filter(r=>page.test(r.raw.trim())).length>=3) {
+    const count=new Map();
+    for (const r of rows) { const t=r.raw.trim(); if (t && t.length<=40) count.set(t,(count.get(t)||0)+1); }
+    const junk=k=>{ const t=at(k); return page.test(t) || count.get(t)>=3 && (/^-\s*\S{0,10}$/.test(t) || /^.{1,30}\s作者\s*[:：]\s*\S{1,12}$/.test(t)); };
+    for (let i=0;i<rows.length;i++) {
+      if (!page.test(at(i))) continue;
+      let a=i, b=i;
+      for (let k=i-1;k>=0 && (!at(k) || junk(k));k--) if (at(k)) a=k;
+      for (let k=i+1;k<rows.length && (!at(k) || junk(k));k++) if (at(k)) b=k;
+      let p=a-1, n=b+1;
+      while (p>=0 && !at(p)) p--;
+      while (n<rows.length && !at(n)) n++;
+      for (let k=p+1;k<n;k++) framed.add(k);
+      // 上一頁停在開引號（“／够，够了──”）或下一頁從標點開始（…说我。／”）也是同一段。
+      if (p>=0 && n<rows.length && (/[\p{L}\p{N}，,、；;：:“‘「『（(《]$/u.test(at(p)) || /^[”’」』）)》，,。.、；;：:！!？?…—~～]/.test(at(n))) && !heading.test(at(p)) && !heading.test(at(n)))
+        hits.push({i:p,j:n,kind:'ad',reason:'分頁網站的頁面框',start:rows[p].start+rows[p].raw.trimEnd().length,end:rows[n].start+rows[n].raw.search(/\S/),selected:true});
+      else add(p+1,b,'ad','分頁網站的頁面框');
+      i=b;
+    }
+  }
   for (let i=0;i<rows.length;i++) {
     const raw=rows[i].raw, t=raw.trim();
-    if (!t) continue;
+    if (!t || framed.has(i)) continue;
     const e=echoes.size && echo(i);
     if (e && echoes.get(e[0])>=3) { add(i,i,'ad','轉載網頁的重複章名'); titleRows.push(rows[e[1]].start); continue; }
     const n=names.size && named(i);
-    if (n && names.get(n[0])>=3) { const s=rows[i].start+raw.indexOf(t); add(i,i,'ad','章名前重複的書名',s,s+n[1]); titleRows.push(rows[i].start); continue; }
+    if (n && names.get(n[0])>=3) { const s=rows[i].start+raw.indexOf(t); add(i,i,'ad','章名前每章重複的字',s,s+n[1]); titleRows.push(rows[i].start); continue; }
     if (markers>=3 && marker.test(t)) { add(/^[-—=*_~]{3,}$/.test(at(i-1)) && !hits.some(h=>h.j>=i-1) ? i-1 : i,i,'ad','每章重複的「以下正文」'); continue; }
     // 轉載網頁的章名區（第N章…<書名(作者)PO18 臉紅心跳、来源网址），下面緊接同一個章名時整區刪除。
     // 網頁標題就在本行時，章名不必是「第N章」（1.不去找别人… <書名(作者)PO18 臉紅心跳）；前面夾著號碼等雜字（~一0八…~第一章 棠梨 <…）也算。
@@ -994,7 +1019,8 @@ function findHeadings(book){
     const start=line.index, plain=t.replace(/^[【\[(〔]\s*/,'');
     const marker=plain.match(heading);
     // 整行括在括號裡、帶逗號或句號的是附註（（第一章就此结束，给我写燃尽了）），不是章名。
-    if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length)) && !/^\(.*[,。!?].*\)$/.test(t)) || special.test(plain)){
+    // 章號後緊接逗號或刪節號、接著是好幾句正文的（第一章，联邦战术的历史演变。肖盾那混蛋…、第五章……看不下去了！）是正文裡提到的書目。
+    if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length)) && !/^\s*(?:[，,]|[….]{2,}).*[。！？!?].*\p{Script=Han}/u.test(plain.slice(marker[0].length)) && !/^\(.*[,。!?].*\)$/.test(t)) || special.test(plain)){
       if(!previous.includes(t))titles.push({start,title});
       if(marker){formal=true;subtitle=row+1}
       previous=t;
