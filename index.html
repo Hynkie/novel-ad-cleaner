@@ -1737,6 +1737,13 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
   });
   // 整行刪除的加群廣告緊接在下一行時，上一行只有日更、連載等宣傳語（日更popo文，连载追更／qq月费群：…）也一併刪除。
   const covered=k=>rows[k]?.raw.trim() && result.some(h=>h.selected && h.start<=rows[k].start+rows[k].raw.search(/\S/) && h.end>=rows[k].start+rows[k].raw.trimEnd().length);
+  // 整行刪除：行內已有勾選的命中時擴大成整行，否則新增一筆。
+  const takeRow=(k,reason)=>{
+    if(covered(k))return;
+    const {start,end}=rows[k], inside=result.filter(h=>h.selected && h.start>=start && h.end<=end);
+    if(inside.length){inside[0].start=start;inside[0].end=end;for(const h of inside.slice(1))result.splice(result.indexOf(h),1)}
+    else place(k,start,end,reason);
+  };
   rows.forEach(({raw,start,end},i)=>{
     const t=raw.trim();
     if(!t || t.length>30 || /[。！？!?“”「」]/.test(t) || !/日更|追更|追新|[连連][载載]|popo|po18|po文|海棠|[废廢]文/i.test(t) || covered(i) || !covered(i+1))return;
@@ -1755,14 +1762,43 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
       for(let k=i;k<j;k++)if(rows[k].raw.trim())group.push(k);
       const hasAd=k=>result.some(h=>h.selected && h.start<rows[k].end && h.end>rows[k].start);
       if(group.some(hasAd) && group.every(k=>rows[k].raw.trim().length<=40 && !/[。！？!?“”「」]/.test(rows[k].raw)))
-        for(const k of group){
-          if(covered(k))continue;
-          const {start,end}=rows[k], inside=result.filter(h=>h.selected && h.start>=start && h.end<=end);
-          if(inside.length){inside[0].start=start;inside[0].end=end;for(const h of inside.slice(1))result.splice(result.indexOf(h),1)}
-          else place(k,start,end,'轉載者插入的宣傳行');
-        }
+        for(const k of group)takeRow(k,'轉載者插入的宣傳行');
       i=Math.max(j,i+1);
     }
+  // 每章重複、跟劇情無關的整行。只看整行完全相同（數字不計）的短行，段落裡的字不動；書首前言裡提到的不算。
+  {
+    const marks=[];
+    rows.forEach((r,i)=>{if(starts.has(r.start))marks.push(i)});
+    const part=[], rim=new Set();
+    let n=0;
+    rows.forEach((r,i)=>{if(starts.has(r.start))n++; part[i]=n});
+    // 章首、章尾（下一個章名之前）各三行算固定位置；第一章章名前的三行也算。
+    marks.forEach((from,x)=>{
+      const to=x+1<marks.length?marks[x+1]:rows.length;
+      for(let i=from+1,k=0;i<to && k<3;i++)if(rows[i].raw.trim()){rim.add(i);k++}
+      for(let i=to-1,k=0;i>from && k<3;i--)if(rows[i].raw.trim()){rim.add(i);k++}
+    });
+    if(marks.length)for(let i=marks[0]-1,k=0;i>=0 && k<3;i--)if(rows[i].raw.trim()){rim.add(i);k++}
+    // 1. 模板字（每章章名前的「诱奸」、以下正文）：30 字內、不成句、有文字，一半以上（至少五章）都有，八成以上在章首或章尾。
+    //    只有符號的行（……、分隔線）和作者的話（作家想说的话、求收藏、謝謝大家）不算。
+    // 2. 號碼廣告（罐*理*号*叄⒊⑵⒉…Q·群…）：同一行在三章以上原樣出現，含 8 位以上的號碼。
+    const said=/作[者家].{0,4}[话話说說]|求(?:收藏|珠珠|评论|評論|推荐|推薦|票)|[谢謝]{1,2}(?:大家|支持)/;
+    const same=new Map(), alike=new Map(), join=(m,key,i)=>{if(!m.has(key))m.set(key,[]);m.get(key).push(i)};
+    rows.forEach((r,i)=>{
+      const t=r.raw.trim();
+      if(!t || starts.has(r.start) || heading.test(t))return;
+      if(t.length<=80 && !/[。！？!?“”「」]/.test(t))join(same,t,i);
+      if(t.length<=30 && !/[。！？!?]/.test(t) && /\p{L}/u.test(t) && !said.test(t))join(alike,t.replace(/\d+/g,'#'),i);
+    });
+    const spread=list=>new Set(list.map(i=>part[i]).filter(Boolean)).size;
+    if(marks.length>=5)for(const list of alike.values()){
+      const inside=list.filter(i=>part[i]), c=spread(list);
+      if(c>=5 && c*2>=marks.length && inside.filter(i=>rim.has(i)).length>=inside.length*0.8)
+        for(const i of list)if(part[i] || rim.has(i))takeRow(i,'每章重複的模板字');
+    }
+    for(const [t,list] of same)
+      if(list.length>=3 && spread(list)>=3 && digitRuns(t).some(r=>r.s.length>=8))for(const i of list)takeRow(i,'每章重複的號碼廣告');
+  }
   result.sort((a,b)=>a.start-b.start);
   // 兩行一組的廣告把一段正文切成兩截（上半段…弯成了两个月更多小说资源+Q群926667510 ／ Q群924118003，还有两个小酒窝…）：
   // 書中段落有縮排，本行沒有縮排、以廣告開頭；往上略過整行廣告，上一段有縮排，刪去廣告後停在句子中間。
