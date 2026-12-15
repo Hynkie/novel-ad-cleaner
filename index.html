@@ -255,17 +255,31 @@ function scan(text,rules=[],seed=[]) {
     if (!m[0]) break;
     rows.push({raw:m[1], start:m.index, end:m.index+m[0].length});
   }
-  // pixiv 下載檔每篇開頭的作品資料（RawTitle、Date、Name、Source、Tags）和作者寫的簡介（Caption，到分隔線為止）原樣保留，不掃描。
+  // pixiv 下載檔每篇開頭的作品資料（RawTitle、Date、Name、Source、Tags）和作者寫的簡介（Caption，到分隔線為止）不掃描。
   // 簡介裡作者自己的群號屬於作者的宣傳，也不拿來比對正文的號碼。
-  if (/^Source:\s*https?:\/\/www\.pixiv\.net\/novel\//m.test(text))
+  // 下載工具加的資料行（日期、作者、網址）刪除；RawTitle 與上面的篇名相同時整行刪除，否則只刪「RawTitle:」；「Caption:」只刪標籤；Tags 保留。
+  // 段落之間只有「.」的行改成空行。
+  if (/^Source:\s*https?:\/\/www\.pixiv\.net\/novel\//m.test(text)) {
+    const drop=(k,a,b,reason)=>hits.push({i:k,j:k,kind:'ad',reason,start:a,end:b,selected:true});
     for (let i=0;i<rows.length;i++) {
       if (!/^(?:RawTitle|Date|Name|Source|Tags|Caption):/.test(rows[i].raw)) continue;
       let j=i;
       while (j<rows.length && j<i+200 && !/^>?-{10,}<?\s*$/.test(rows[j].raw)) j++;
       if (j===rows.length || j===i+200) continue;
-      for (let k=i;k<j;k++) rows[k].raw='';
+      for (let k=i;k<j;k++) {
+        const {raw,start,end}=rows[k], key=raw.match(/^(RawTitle|Date|Name|Source|Tags|Caption):\s*/);
+        if (key && /^(?:Date|Name|Source)$/.test(key[1])) drop(k,start,end,'下載工具的作品資料');
+        else if (key?.[1]==='RawTitle' || key?.[1]==='Caption') {
+          const rest=raw.slice(key[0].length).trim(), above=rows.slice(Math.max(0,k-3),k).map(r=>r.raw.trim()).filter(Boolean);
+          if (!rest || key[1]==='RawTitle' && above.some(x=>x.endsWith(rest))) drop(k,start,end,'下載工具的作品資料');
+          else drop(k,start,start+key[0].length,'下載工具的作品資料');
+        }
+        rows[k].raw='';
+      }
       i=j;
     }
+    rows.forEach((r,k)=>{ if (/^\s*[.．]\s*$/.test(r.raw)) { const a=r.start+r.raw.search(/[.．]/); drop(k,a,a+1,'段落間的「.」'); r.raw=''; } });
+  }
   const lan = '[兰蘭澜瀾斓斕岚嵐蓝藍灆籣谰讕孄葻籃篮]';
   const sheng = '[生笙苼甡珄泩栍殸聲声狌申昇殅]';
   const sig = lan + '[·◆★&=—-]{0,3}' + sheng;
