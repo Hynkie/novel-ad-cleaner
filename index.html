@@ -209,8 +209,8 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
 const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎澪羚oOＯОоΟοଠ',
-  '一壹幺衣依医醫妖腰溢毅伊亿乙咦以铱銥Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱշ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵ЗзჳƷʒǮǯ',
-  '四肆驷駟寺泗似私斯柶思嗣饲飼','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜忢碔误誤Ƽ',
+  '一壹幺衣依医醫意妖腰溢毅伊亿乙咦以铱銥Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱշ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵ЗзჳƷʒǮǯε',
+  '四肆驷駟寺泗似私斯柶思嗣饲飼','五伍武午舞无無吾吴吳唔妩嫵鹉鵡捂侮屋呜忢碔误誤Ƽ',
   '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏硫бБᏮ','七柒妻期砌起启欺凄淒沏漆萋戚其➆',
   '八捌岜芭巴吧笆罢罷扒霸叭钯粑把疤ȣȢ৪','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
 const digits = new Map(sounds.flatMap((str,i)=>[...str].map(c=>[c,String(i)])));
@@ -415,11 +415,17 @@ function scan(text,rules=[],seed=[]) {
   const marker=/^(?:以下(?:是|为|為)?正文|正文(?:开始|開始|如下))[:：]?$/, markers=rows.filter(r=>marker.test(r.raw.trim())).length;
   // 分頁閱讀網站（肉肉屋）每頁前後的框：分卷阅读N、書名 作者:…、-、- 肉肉屋。
   // 頁面在句子中間切開（可是他的嗅觉过／…／分灵敏）時，連同換行一起刪除，把上下兩段接回去。
-  const page=/^分卷[阅閱][读讀]\s*\d+$/, framed=new Set();
+  // 另一種頁碼是書名加第N节（[abo]交尾事故 第1节），每頁前後各重複好幾次；真正的章名每個只出現一次，不算。
+  const leaf=/^(.{1,30}?)\s*第\s*\d+\s*[节節页頁]$/, leaves=rows.map(r=>r.raw.trim()).filter(t=>leaf.test(t));
+  const paged=leaves.length>=6 && leaves.length>=new Set(leaves).size*2 && new Set(leaves.map(t=>t.match(leaf)[1])).size===1;
+  const page={test:t=>/^分卷[阅閱][读讀]\s*\d+$/.test(t) || paged && leaf.test(t)}, framed=new Set();
   if (rows.filter(r=>page.test(r.raw.trim())).length>=3) {
     const count=new Map();
     for (const r of rows) { const t=r.raw.trim(); if (t && t.length<=40) count.set(t,(count.get(t)||0)+1); }
-    const junk=k=>{ const t=at(k); return page.test(t) || count.get(t)>=3 && (/^-\s*\S{0,10}$/.test(t) || /^.{1,30}\s作者\s*[:：]\s*\S{1,12}$/.test(t)); };
+    const signed=t=>/^.{1,30}\s作者\s*[:：]\s*\S{1,12}$/.test(t);
+    const junk=k=>{ const t=at(k); return page.test(t) || count.get(t)>=3 && (/^-\s*\S{0,10}$/.test(t) || signed(t)); };
+    // 全書只有頁面框寫著作者時，留下第一個「書名 作者:…」。
+    let byline=!rows.some((_,k)=>/作者/.test(at(k)) && !junk(k));
     for (let i=0;i<rows.length;i++) {
       if (!page.test(at(i))) continue;
       let a=i, b=i;
@@ -432,7 +438,12 @@ function scan(text,rules=[],seed=[]) {
       // 上一頁停在開引號（“／够，够了──”）或下一頁從標點開始（…说我。／”）也是同一段。
       if (p>=0 && n<rows.length && (/[\p{L}\p{N}，,、；;：:“‘「『（(《]$/u.test(at(p)) || /^[”’」』）)》，,。.、；;：:！!？?…—~～]/.test(at(n))) && !heading.test(at(p)) && !heading.test(at(n)))
         hits.push({i:p,j:n,kind:'ad',reason:'分頁網站的頁面框',start:rows[p].start+rows[p].raw.trimEnd().length,end:rows[n].start+rows[n].raw.search(/\S/),selected:true});
-      else add(p+1,b,'ad','分頁網站的頁面框');
+      else {
+        let x=-1;
+        if (byline) for (let k=a;k<=b;k++) if (signed(at(k))) { x=k; byline=false; framed.delete(k); break; }
+        if (x<0) add(p+1,b,'ad','分頁網站的頁面框');
+        else { if (x>p+1) add(p+1,x-1,'ad','分頁網站的頁面框'); if (x<b) add(x+1,b,'ad','分頁網站的頁面框'); }
+      }
       i=b;
     }
   }
@@ -471,7 +482,10 @@ function scan(text,rules=[],seed=[]) {
         let e=p, j=blank(p+1);
         if (/^来源网址|https?:\/\/(?:www\.)?po18\.tw\/books\//.test(at(j))) { e=j; j=blank(j+1); }
         // 重複的章名前多了引號（"72·我只是不想以后留不住你）也算同一個章名。
-        const title=p===i ? t.slice(0,m.index).trim() : t, clip=x=>x.replace(/^["“”'‘’「」]+(?=\p{L}|\p{N})/u,'');
+        // 網頁標題裡的字元碼（(●&#039;◡&#039;●)／(●'◡'●)）換回原字再比。
+        const named={amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '};
+        const dec=x=>x.replace(/&#(\d{1,7});|&#x([\da-f]{1,6});|&(amp|quot|apos|lt|gt|nbsp);/gi,(e,d,h,n)=>{ if (n) return named[n.toLowerCase()]; const c=d?+d:parseInt(h,16); return c>0 && c<=0x10FFFF && (c<0xD800 || c>0xDFFF) ? String.fromCodePoint(c) : e; });
+        const title=dec(p===i ? t.slice(0,m.index).trim() : t), clip=x=>x.replace(/^["“”'‘’「」]+(?=\p{L}|\p{N})/u,'');
         // 下面重複的章名後面多了號碼雜字（小蝎子不见了!6⒈⒏O⑤⑥76.7）也算同一個章名。
         const junk=x=>x.length<=24 && /\p{N}/u.test(x) && !/\p{Script=Han}/u.test(x);
         // 網頁標題用繁體、下面的章名用簡體（初晨絮語／初晨絮语、威爾與莉莉／威尔与莉莉）也算同一個章名：只差不到一半的漢字。
@@ -900,23 +914,33 @@ function scan(text,rules=[],seed=[]) {
       add(i,j,'ad','分隔線框住的宣傳區'); i=j;
     }
   }
-  // 抓書時留下的網站按鈕文字（投票收藏到书柜(114)）整行刪除。
+  // 抓書時留下的網站按鈕文字（投票收藏到书柜(114)、留言/送礼/评论、收藏到书柜????书籤????留言送礼）整行刪除。
+  // 整行只有按鈕字眼和符號才算；求留言、求评论等作者的話不算。
+  const button=/投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架|[书書][签籤]|留言|送[礼禮]|[评評][论論]/gu;
   rows.forEach(({raw},i)=>{
     const t=raw.trim();
-    if (t && t.length<=30 && /投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架/.test(t) && !t.replace(/投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架|[\d\s\p{P}\p{S}]/gu,'') && !hits.some(h=>h.i<=i && i<=h.j))
+    if (t && t.length<=40 && /投票|收藏到[书書][柜櫃架]|加入[书書][签籤架]|放入[书書]架|留言\W*送[礼禮]/.test(t) && !t.replace(button,'').replace(/[\d\s\p{P}\p{S}]/gu,'') && !hits.some(h=>h.i<=i && i<=h.j))
       add(i,/^[(（]\d+[)）]$/.test(at(i+1)) ? i+1 : i,'ad','網站按鈕文字');
   });
   // 下載網站的免責聲明（附:〖本作品来自互联网及出版图书,本人不做任何负责〗内容版权归作者所有,侵权秒删…）單獨一行時整行刪除。
   rows.forEach(({raw},i)=>{
     const t=raw.trim();
-    if (/^(?:附\s*[:：]\s*)?[〖【\[(（]?\s*(?:本|所以)?作品来自互[联聯][网網].{0,12}?本人不做任何[负負][责責]/.test(t) && t.length<=120 && !/[“”「」]/.test(t) && !hits.some(h=>h.i<=i && i<=h.j)) {
+    // 另一種寫法：本文由PCZB整理，小说来源来自网络，请于下载后24小时内删除。
+    const own=/(?:[来來]自|[来來]源[于於]?)\s*(?:互[联聯])?[网網][络絡路]?/.test(t) && /(?:24|二十四)\s*小[时時]内?[删刪]除|不做任何[负負][责責]/.test(t);
+    if ((own || /^(?:附\s*[:：]\s*)?[〖【\[(（]?\s*(?:本|所以)?作品来自互[联聯][网網].{0,12}?本人不做任何[负負][责責]/.test(t)) && t.length<=120 && !/[“”「」]/.test(t) && !hits.some(h=>h.i<=i && i<=h.j)) {
       // 前後相連的聲明（附：／请24小时内删除／喜欢作者请支持正版），以及上下兩條分隔線一併刪除。
       const near=x=>x.length<=60 && !/[“”「」]/.test(x) && /^附\s*[:：]?$|[试試][读讀]|[删刪]除|版[权權]|侵[权權]|支持正版/.test(x);
       let a=i, b=i;
       while (a>0 && near(at(a-1))) a--;
       while (b<rows.length-1 && near(at(b+1))) b++;
-      if (divider.test(at(a-1)) && divider.test(at(b+1))) {a--; b++}
-      if (!hits.some(h=>h.i<=b && a<=h.j)) add(a,b,'ad','下載網站的免責聲明');
+      // 分隔線有時黏在相鄰的字上（—————————內容簡介、…那一边吧？—————————）：只刪掉黏著的那串線。
+      const dash=/[━─=*—‥-]{6,}/, up=divider.test(at(a-1)), down=divider.test(at(b+1));
+      const glued=(k,re)=>{ const m=at(k).match(re); if (!m) return null; const o=rows[k].start+rows[k].raw.indexOf(at(k)); return [o+m.index,o+m.index+m[0].length]; };
+      const top=!up && down && glued(a-1,new RegExp(dash.source+'$')), bottom=up && !down && glued(b+1,new RegExp('^'+dash.source));
+      if (up && down) {a--; b++}
+      else if (top) { add(a-1,a-1,'ad','下載網站的免責聲明',...top); b++; }
+      else if (bottom) { add(b+1,b+1,'ad','下載網站的免責聲明',...bottom); a--; }
+      if (!hits.some(h=>h.i<=b && a<=h.j && h.reason!=='下載網站的免責聲明')) add(a,b,'ad','下載網站的免責聲明');
       else add(i,i,'ad','下載網站的免責聲明');
     }
   });
@@ -1246,7 +1270,7 @@ const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:
 const half=s=>s.replace(/[\uff01-\uff5e]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
 // 號碼前後的加群字眼裡假扮 q 的字母（ɋգ羣、ᑫɋ君、q੧羊），比對時當作 q，長度不變。
 const qLike=/[ɊɋԚԛǪǫǬǭգզᑫᒅᑴ\u0a67]/g, asQ=s=>half(s).replace(qLike,'q');
-const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內员員]?(?=求[文雯纹新心]|[催崔][更埂])|求[文雯纹新心]|[催崔][更埂](?:正理)?|日更|每日(?:[稳穩]定)?更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉[文闻聞雯]|追文|追更|看[后後](?:[续續]|文|[章张張])|新章|天天[文更]|看?更多$|本文|[整證撜徰症][理哩鲤鯉梩里](?:于.{1,8}?日)?|[制製]作|q{1,3}[群羣裙峮郡㪊輑君羊]|[群羣裙峮郡㪊輑]$|[腾騰][讯訊训訓][群羣裙峮]|[蹲踆]全[夲本]|[日鈤馹]{2}肉|(?:po|婆)海[废廢](?:米[点點]文)?|(?:[追缒縋][新薪]|[更綆][章张])?[补補捕][番帆翻])+/i;
+const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內员員]?(?=求[文雯纹新心]|[催崔][更埂])|求[文雯纹新心]|[催崔][更埂](?:正理)?|日更|每日(?:[稳穩]定)?更[新文]?|更多.{0,2}?[资資]源|(?:[凤鳳][阁閣])?[资資]源[组組群站]|更多好[文纹紋雯]|吃肉|肉[文闻聞雯]|追文|追更|看[后後](?:[续續]|文|[章张張])|新章|天天[文更]|看?更多$|本文|[整證撜徰症][理哩鲤鯉梩里](?:于.{1,8}?日)?|[制製]作|q{1,3}[群羣裙峮郡㪊輑君羊]|[群羣裙峮郡㪊輑]$|[腾騰][讯訊训訓][群羣裙峮]|[蹲踆]全[夲本]|[日鈤馹]{2}肉|(?:po|婆)海[废廢](?:米[点點]文)?|(?:[追缒縋][新薪]|[更綆][章张])?[补補捕][番帆翻])+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來][源自])?(?:[来來加进進]入?)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙峮]|qun)?[号號]?$/i;
 // 號碼前緊貼的聯絡標籤（QQ▶、QQ=、q:）。
 const contactTag=/(?:qq|q|[扣叩寇]{1,2}|微信|威芯|vx|wx)[\s:：]*[^\p{L}\p{N}]*$/iu;
@@ -1758,8 +1782,17 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
     prev=h;
     if(h.start<=from)continue;
     const seg=text.slice(from,h.start).match(/[^。！？!?…”」』]*$/)[0];
-    if(!scrap(seg,true))continue;
-    h.start-=seg.length;
+    // 廣告前緊貼一串四位以上的數字字，前面是標點或段首（。10三252资源裙…、诱惑着——10三252资源裙…）時，只刪那串數字。
+    const last=digitRuns(seg).at(-1);
+    // 數字之間只能隔著空白或點（網頁字元碼 &#039;◡&#039; 裡的數字不算一串）。
+    const tight=last && last.at.every((x,k)=>!k || /^[\s.·]?$/.test(seg.slice(past(seg,last.at[k-1]),x)));
+    const lead=tight && last.s.length>=4 && /^[^\p{L}\p{N}]*$/u.test(seg.slice(past(seg,last.at.at(-1)))) && (last.at[0]===0 || /[^\p{L}\p{N}]/u.test(seg[last.at[0]-1])) ? seg.length-last.at[0] : 0;
+    // 句末與廣告之間只剩一至三個數字夾著斜線、問號（。/3?/意玲玲…/），斜線像號碼外框時一併刪除。
+    const crumb=text.slice(from,h.start).match(/(?:^|[。！？!?…”」』])\s*([\/\\|*#~?？\d]{2,8})$/u)?.[1]||'';
+    const bit=/\d/.test(crumb) && crumb.replace(/\D/g,'').length<=3 && /[\/\\|]/.test(crumb+text[h.start]) ? crumb.length : 0;
+    const cut=scrap(seg,true) ? seg.length : lead || bit;
+    if(!cut)continue;
+    h.start-=cut;
     for(const x of result.filter(x=>!x.selected && x.i===h.i && x.j===h.i && x.start>=h.start && x.end<=h.end))result.splice(result.indexOf(x),1);
     if(!text.slice(row.start,h.start).trim() && !text.slice(h.end,row.end).trim()){h.start=row.start;h.end=row.end}
   }
@@ -1773,9 +1806,11 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
     result.push({i,j:i,kind:'ad',selected:true,reason:'夾雜異常字元的殘留行',start:row.start,end:row.end,odd:true});
   }
   // 加入一處新標記：與已勾選的標記重疊時不加；完全包在裡面、未勾選的待確認標記改由它取代。
+  // 未勾選的異常字元標記只多包了外面的標點（!⒎25 裡的「!」）時，也由新標記取代。
   const place=(i,a,b,reason)=>{
     const over=result.filter(h=>h.start<b && h.end>a);
-    if(over.some(h=>h.selected || h.start<a || h.end>b))return;
+    const out=h=>text.slice(h.start,Math.max(h.start,a))+text.slice(Math.min(h.end,b),h.end);
+    if(over.some(h=>h.selected || (h.start<a || h.end>b) && !(h.odd && /^[^\p{L}\p{N}]*$/u.test(out(h)))))return;
     for(const h of over)result.splice(result.indexOf(h),1);
     result.push({i,j:i,kind:'ad',selected:true,reason,start:a,end:b});
   };
@@ -1851,7 +1886,30 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
       // 名號前的怪字元（ε）若已單獨列為待確認，改由這裡一併刪除。
       place(i,a,b,'轉載者署名殘留');
     });
+    // 句末之後（或整行）只剩名號加上公众号、推文、整合等字眼，夾著號碼和符號（攻种号鳳閣資源組製作、公盅昊80凤阁推文80QQ裙:…、—凤阁整合 公众号.推.文———）時整段刪除。
+    const brand=new RegExp(brands.join('|'),'u');
+    const crewish=new RegExp('^(?:'+brands.join('|')+'|[公攻功工][众眾种種盅钟鍾仲中重][号號昊浩]|[资資滋]源[组組群裙]?|整[合理]|[制製]作|推文|qq?|[群羣裙峮]|[a-z])+$','iu');
+    rows.forEach(({raw,start},i)=>{
+      const m=raw.trimEnd().match(/(?<=(?:^|[。！？!?…”」』])[\s　]*)[^\s　。！？!?…“”「」『』][^。！？!?…“”「」『』]{1,40}[?？]?$/);
+      if(!m)return;
+      const bare=m[0].normalize('NFKC').replace(/[^\p{L}]/gu,'');
+      if(!brand.test(bare) || !crewish.test(bare))return;
+      const whole=!raw.slice(0,m.index).trim(), a=whole?start:start+m.index, b=whole?rows[i].end:start+raw.trimEnd().length, over=result.filter(h=>h.start<b && h.end>a);
+      if(!over.every(h=>h.i===i && h.j===i && h.start>=a && h.end<=b))return;
+      for(const h of over)result.splice(result.indexOf(h),1);
+      result.push({i,j:i,kind:'ad',selected:true,reason:'轉載者署名殘留',start:a,end:b});
+    });
   }
+  // 轉載者插進章名、作者附言裡的固定句子（我凤阁的资源已经被盗烂了╮(╯﹏╰)╭,但是无论加哪个月费群,肯定没我全(~▽~)/就酱,爱你们,么么哒）。
+  rows.forEach(({raw,start},i)=>{
+    const m=raw.match(/我\p{Script=Han}{2}的[资資]源已[经經]被盗[烂爛]了[^。！？]{0,40}?肯定没我全(?:[^\p{Script=Han}\r\n]{0,12}?(?:[(（][^()（）\r\n]{1,24}[)）])?就[酱醬][,，]\s*[爱愛]你[们們][,，]\s*么么哒|[^\p{Script=Han}\r\n]{0,12})/u);
+    if(!m)return;
+    // 中間夾著的加群括號（(资源裙⒍1805676⒎)）已單獨標出時併入。
+    const a=start+m.index, b=a+m[0].length, over=result.filter(h=>h.start<b && h.end>a);
+    if(!over.every(h=>h.i===i && h.j===i && h.start>=a && h.end<=b))return;
+    for(const h of over)result.splice(result.indexOf(h),1);
+    result.push({i,j:i,kind:'ad',selected:true,reason:'轉載者插入的話',start:a,end:b});
+  });
   // 只有聯絡標籤的一行（QQ群：），下一行的號碼整行刪除（☆936780496☆）時一併刪除。「我的QQ：」這類作者的話不算。
   rows.forEach(({raw,start,end},i)=>{
     if(!/^\s*(?:qq|q|扣扣|[微威]信|vx|wx)?\s*(?:[群羣裙峮][号號]?|[号號][码碼]?)?\s*[:：]\s*$/i.test(raw) || !/\p{L}/u.test(raw))return;
@@ -1969,6 +2027,15 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
     }
     for(const [t,list] of same)
       if(list.length>=3 && spread(list)>=3 && digitRuns(t).some(r=>r.s.length>=8))for(const i of list)takeRow(i,'每章重複的號碼廣告');
+    // 3. 網站圖示轉碼後只剩「?」的行：上面緊接章名或已刪的行（模板字、按鈕字），或下面緊接已刪的行；中間只隔空行或別的「?」行。三章以上都有時刪除。
+    const lone=k=>/^\?{1,3}$/.test(rows[k].raw.trim());
+    const next=(k,d)=>{ for(let j=k+d;j>=0 && j<rows.length;j+=d) if(rows[j].raw.trim() && !lone(j)) return j; return -1; };
+    const icons=rows.map((_,k)=>k).filter(k=>{
+      if(!lone(k))return false;
+      const up=next(k,-1), down=next(k,1);
+      return up>=0 && (starts.has(rows[up].start) || covered(up)) || down>=0 && covered(down);
+    });
+    if(new Set(icons.map(k=>part[k])).size>=3)for(const k of icons)takeRow(k,'網站圖示留下的問號');
   }
   result.sort((a,b)=>a.start-b.start);
   // 兩行一組的廣告把一段正文切成兩截（上半段…弯成了两个月更多小说资源+Q群926667510 ／ Q群924118003，还有两个小酒窝…）：
