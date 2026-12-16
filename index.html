@@ -1105,7 +1105,7 @@ function chapterNumber(s){
 }
 function findHeadings(book){
   const titles=[], numbered=[], counted=[], seen=[];
-  let row=0, previous='', formal=false, subtitle=0;
+  let row=0, previous='', formal=false, subtitle=0, lastNo=NaN;
   for(const line of book.matchAll(/[^\r\n]+/g)){
     const title=line[0].trim();
     if(!title)continue;
@@ -1120,7 +1120,7 @@ function findHeadings(book){
     // 章號後緊接逗號或刪節號、接著是好幾句正文的（第一章，联邦战术的历史演变。肖盾那混蛋…、第五章……看不下去了！）是正文裡提到的書目。
     if((marker && !/^(?:裡|里|中|內|内).*[。！？]$/.test(plain.slice(marker[0].length)) && !/^\s*(?:[，,]|[….]{2,}).*[。！？!?].*\p{Script=Han}/u.test(plain.slice(marker[0].length)) && !/^\(.*[,。!?].*\)$/.test(t)) || special.test(plain)){
       if(!previous.includes(t))titles.push({start,title});
-      if(marker){formal=true;subtitle=row+1}
+      if(marker){formal=true;subtitle=row+1;const d=marker[0].match(/\d+|[〇零一二三四五六七八九十百千]+/);lastNo=d?chapterNumber(d[0]):NaN}
       previous=t;
       continue;
     }
@@ -1134,6 +1134,8 @@ function findHeadings(book){
     const m=t.match(/^([【\[(〔]?)(\d{1,4}|[零〇一二三四五六七八九十百千]{1,7})([\]】)〕]|[.、:·\-—]\s*(?!\d)|\s+|$|(?<=\d)(?=[\u4e00-\u9fff]))/);
     if(!m)continue;
     const item={start,title,row,number:chapterNumber(m[2]),style:m[1]+m[3].trim()};
+    // 正式章名之間漏寫「第」「章」的一行（第18章 煎熬 之後的「19 血色」）：編號正好接上前一個章名、後面只是短標題時也算章名。
+    if(formal && item.number===lastNo+1 && /^\d{1,4}\s+[^\s\p{P}]{1,16}$/u.test(t)){titles.push({start,title});lastNo=item.number;previous=t;continue}
     const last=numbered.at(-1);
     // 緊接著重複同一編號的章名（「1. 重逢2417字」再接「1. 重逢」）算同一章，顯示較短的一行。
     if(last && row===last.row+1 && item.number===last.number && item.style===last.style){
