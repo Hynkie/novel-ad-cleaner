@@ -209,7 +209,7 @@ textarea:focus,input:focus{outline:2px solid #13634e}
 'use strict';
 // 僅比對段尾的聯絡碼。把諧音數字還原作交叉核對，不改寫書稿。
 const sounds = ['零〇洞灵靈玲铃鈴令菱绫綾龄齡齢伶凌领領呤棂欞棱陵泠苓临臨聆林淋琳磷拎澪羚oOＯОоΟοଠ',
-  '一壹幺衣依医醫妖腰溢毅伊亿乙咦以Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱշ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵ЗзჳƷʒǮǯ',
+  '一壹幺衣依医醫妖腰溢毅伊亿乙咦以铱銥Ⅰ➊','二贰貳两兩儿兒洱珥耳而尔Ⅱշ','三叁叄參仨彡散伞傘扇弎ⅢՅ氵ЗзჳƷʒǮǯ',
   '四肆驷駟寺泗似私斯柶思嗣饲飼','五伍武午舞无無吾唔妩嫵鹉鵡捂侮屋呜忢碔误誤Ƽ',
   '六陆陸溜留遛柳流刘劉浏瀏瘤榴馏餾鎏硫бБᏮ','七柒妻期砌起启欺凄淒沏漆萋戚其➆',
   '八捌岜芭巴吧笆罢罷扒霸叭钯粑把疤ȣȢ৪','九玖久酒舅就旧舊镹奺韭灸韮氿揪'];
@@ -1199,12 +1199,17 @@ function digitRuns(t,loose=false) {
     const z=c==='|'?'1':'OoΟοОо'.includes(c)?'0':'';
     const d=py?String(pinyin.indexOf(py.toLowerCase())):z && cur && digitOf(String.fromCodePoint(t.codePointAt(k+1)||0))?z:digitOf(c);
     if(d){
-      if(!cur)out.push(cur={s:'',at:[]});
-      for(const x of d){cur.s+=x;cur.at.push(k)}
+      if(!cur)out.push(cur={s:'',at:[],soft:''});
+      // 外文字母、他種文字的數字只是看字形猜的數字（З 當 3、շ 當 2、৪ 當 8）：比對已知號碼時，對不上也可當作「?」。
+      const guess=loose && !py && !/\p{Script=Han}/u.test(c) && !/^[0-9]+$/.test(c.normalize('NFKC')) && !/\p{Nl}/u.test(c);
+      for(const x of d){cur.s+=x;cur.at.push(k);cur.soft+=guess?'1':'0'}
       k+=(py||c).length-1;
     }else if(loose && unread(c)){
-      if(!cur)out.push(cur={s:'',at:[]});
-      cur.s+='?';cur.at.push(k);k+=c.length-1;
+      if(!cur)out.push(cur={s:'',at:[],soft:''});
+      cur.s+='?';cur.at.push(k);cur.soft+='0';k+=c.length-1;
+    // 比對已知號碼時，夾在數字中間的一個常用漢字（裙6㈧嗣8芭…）也可當作「?」，但不能在號碼頭尾。
+    }else if(loose && cur?.s.length>=2 && word.test(c) && /\p{Script=Han}/u.test(c) && !/[群羣裙峮叩扣]/.test(c) && digitOf(String.fromCodePoint(t.codePointAt(k+c.length)||0))){
+      cur.s+='?';cur.at.push(k);cur.soft+='2';k+=c.length-1;
     // 夾在數字之間的單個英文字母（105Ｕ885、⑨T/Ο）當作干擾符號。
     // 比對已知號碼時，插在號碼中間的加群字眼（70⒐4叩裙6⑶7③0、９5②1群６/0②群8.3）也略過。
     }else if(word.test(t[k]) && !(cur && /^[a-z]$/i.test(t[k].normalize('NFKC')) && digitOf(t.slice(k+1).match(/^[^\p{L}\p{N}\s]*(.?)/u)[1])) &&
@@ -1226,12 +1231,12 @@ function learn(rules) {
     }
   return found;
 }
-const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?[更綆浭哽][多哆陊茤][好恏䒵][文纹紋雯玟芠汶蚊炆]?(?:[请請錆綪](?:[联聯连連莲蓮蠊][系係细細鎴喺])?)?|更多(?:小[说說])?|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文|[本笨苯泍][文蚊芠汶玟纹炆紋雯][由铀邮油甴])?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:小[说說])?(?:中[转轉][一二三四五六七八九]?)?(?:[资資滋]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|[企乞岂豈绮綺起]?[鹅鵝峨额額蛾]|[qQɊɋԚԛǪǫǬǭ]{1,2})?(?:[群羣裙峮郡㪊輑]|君羊|q[uùúǔüǘǚǜ]n|(?<=q)[君羊])[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|(?:[长長][腿蹆])?[老佬粩荖][阿啊aа][姨饴遗](?:[扣叩寇][号號]|丘丘)|管理[号號]|[公攻][众眾][号號昊浩](?:qq|q)?|h?[文蚊雯纹紋汶]全[篇偏翩扁]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?[更綆浭哽][多哆陊茤][好恏䒵][文纹紋雯玟芠汶蚊炆]?(?:[请請錆綪](?:[联聯连連莲蓮蠊][系係细細鎴喺])?)?|更多(?:小[说說])?|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文|[本笨苯泍][文蚊芠汶玟纹炆紋雯][由铀邮油甴])?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:小[说說])?(?:中[转轉][一二三四五六七八九]?)?(?:[资資滋]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]{1,2}|[企乞岂豈绮綺起]?[鹅鵝峨额額蛾]|[qQɊɋԚԛǪǫǬǭ]{1,2})?(?:[群羣裙峮郡㪊輑]|君羊|q[uùúǔüǘǚǜ]n|(?<=q)[君羊])[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|(?:[长長][腿蹆])?[老佬粩荖][阿啊aа][姨饴遗](?:[扣叩寇][号號]|丘丘)|管理[号號]|[公攻][众眾][号號昊浩](?:qq|q)?|h?[文蚊雯纹紋汶]全[篇偏翩扁]|追更q|肉雯|肉文|吃肉|日更|每日更文?|(?:本文|[本笨苯泍][文蚊芠汶玟纹炆紋雯])[由铀邮油甴]?[来來][源自])$/i;
 // 全形英數字（Ｑ裙）比對時當作半形，長度不變。
 const half=s=>s.replace(/[\uff01-\uff5e]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
 // 號碼前後的加群字眼裡假扮 q 的字母（ɋգ羣、ᑫɋ君、q੧羊），比對時當作 q，長度不變。
 const qLike=/[ɊɋԚԛǪǫǬǭգզᑫᒅᑴ\u0a67]/g, asQ=s=>half(s).replace(qLike,'q');
-const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內]?(?=求[文雯纹]|[催崔][更埂])|求[文雯纹]|[催崔][更埂]|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文|[章张張])|新章|天天[文更]|更多$|本文|[整證撜徰症][理哩鲤鯉梩里](?:于.{1,8}?日)?|[制製]作|q{1,3}[群羣裙峮郡㪊輑君羊]|[蹲踆]全[夲本]|[日鈤馹]{2}肉|(?:[追缒縋][新薪]|[更綆][章张])?[补補捕][番帆翻])+/i;
+const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內员員]?(?=求[文雯纹新心]|[催崔][更埂])|求[文雯纹新心]|[催崔][更埂](?:正理)?|日更|每日(?:[稳穩]定)?更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉[文闻聞雯]|追文|追更|看[后後](?:[续續]|文|[章张張])|新章|天天[文更]|更多$|本文|[整證撜徰症][理哩鲤鯉梩里](?:于.{1,8}?日)?|[制製]作|q{1,3}[群羣裙峮郡㪊輑君羊]|[群羣裙峮郡㪊輑]$|[腾騰][讯訊训訓][群羣裙峮]|[蹲踆]全[夲本]|[日鈤馹]{2}肉|婆海[废廢](?:米[点點]文)?|(?:[追缒縋][新薪]|[更綆][章张])?[补補捕][番帆翻])+/i;
 const head=/^(?:h文)?(?:追新|追更|追文|后续|後續|看最新)?(?:本文)?(?:[来來][源自])?(?:[来來加进進]入?)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|企?[鹅鵝]|qq|q)(?:[群羣裙峮]|qun)?[号號]?$/i;
 // 號碼前緊貼的聯絡標籤（QQ▶、QQ=、q:）。
 const contactTag=/(?:qq|q|[扣叩寇]{1,2}|微信|威芯|vx|wx)[\s:：]*[^\p{L}\p{N}]*$/iu;
@@ -1257,37 +1262,52 @@ function scrap(s,attached) {
 }
 const stop=/[。！？…，、「」『』“”]/, plain=/^[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}“”「」『』]*$/u, edge=/[<>\[\]{}()【】〔〕〖〗@#$%^&*_=+~`'"\\/|;·﹡＊＃＠＾＿＝＋～｀＼／｜；（）《》‘’￥¥]/;
 // 完全相符（「?」可代任何數字，一處最多兩個），或只多插了一個重複數字（7105588590 → 710588590）。
-function fits(w,num) {
-  let q=0;
-  for(let k=0;k<num.length;k++){if(w[k]==='?')q++;else if(w[k]!==num[k])return false}
+// soft 標出看字形猜的數字（1，對不上時算「?」）和當作「?」的常用漢字（2，最多一個，不能在頭尾）。
+function fits(w,num,soft='') {
+  let q=0, han=0;
+  for(let k=0;k<num.length;k++){
+    if(w[k]===num[k])continue;
+    if(soft[k]==='2' && (k===0 || k===num.length-1 || ++han>1))return false;
+    if(w[k]==='?' || soft[k]==='1')q++;else return false;
+  }
   return q<=2;
 }
-function places(s,num) {
+function places(s,num,soft='') {
   const out=[];
   for(let p=0;p+num.length<=s.length;p++){
     const w=s.slice(p,p+num.length+1);
-    const len=fits(w,num)?num.length:
+    const len=fits(w,num,soft.slice(p))?num.length:
       w.length>num.length && [...w].some((d,k)=>d===w[k+1] && w.slice(0,k)+w.slice(k+1)===num)?w.length:0;
     if(len){out.push([p,len]);p+=len-1}
   }
   return out;
 }
+// 號碼後到段尾只剩符號，或只剩加群字眼（…1群员求文催更正理）。
+const onlyTrail=x=>{
+  if(plain.test(x))return true;
+  if(stop.test(x))return false;
+  const w=[...x].filter(c=>word.test(c)).join('');
+  return asQ(w).match(trail)?.[0].length===w.length;
+};
 function knownNumbers(t,numbers,whole,script) {
   const found=[];
   for(const run of digitRuns(t,true))for(const num of numbers)
-    for(const [p,len] of places(run.s,num)){
+    for(const [p,len] of places(run.s,num,run.soft)){
       let a=run.at[p], b=past(t,run.at[p+len-1]), s='', at=[];
       // 號碼前多出的一個相同數字隔著句子標點（“……唔……”/5④51⑼1977，「唔」讀作五）是正文，不算進號碼。
       if(len>num.length && run.s.slice(p+1,p+len)===num && stop.test(t.slice(run.at[p],run.at[p+1])))a=run.at[p+1];
       // 同一串號碼後只剩一兩個數字字就到段尾（…⑶伍靈）時一併刪除：書中記住的號碼可能少了最後一位。
       // 號碼是純阿拉伯數字時（Q群924118003儿。），後面的諧音字是正文。
       const more=run.at.slice(p+len);
-      if(more.length && more.length<=2 && /[^0-9\p{P}\p{S}\s]/u.test(t.slice(a,b)) && plain.test(t.slice(past(t,more.at(-1)))))b=past(t,more.at(-1));
+      if(more.length && more.length<=2 && !run.soft.slice(p+len).includes('2') && /[^0-9\p{P}\p{S}\s]/u.test(t.slice(a,b)) && onlyTrail(t.slice(past(t,more.at(-1)))))b=past(t,more.at(-1));
       // 往前、往後略過符號找加群字眼，遇到句子標點就停，不會吃進正文。
       for(let k=a-1;k>=0 && s.length<24 && !stop.test(t[k]);k--)
         if(word.test(t[k])){s=t[k]+s;at.unshift(k)}
       const m=asQ(s).match(lead);
       if(m?.[0])a=at[s.length-m[0].length];
+      // 句子結束後只有加群字眼，隔著逗號接號碼（…甬道快速升温。君*羊，镹捂貮…）。
+      const cue=a===run.at[p] && t.slice(0,a).match(/(?<=^|[。！？!?…”」』])([^。！？!?…，、「」『』“”]{1,6})[，,]$/);
+      if(cue && /^(?:qq|[扣叩])?(?:君羊|[群羣裙峮]|qun)[号號]?$/i.test(asQ(cue[1]).replace(/[^\p{L}\p{N}]/gu,'')))a-=cue[0].length;
       // 括號裡只有幾個字加「群」和號碼（(海棠峮61㈧056767)）時，連同那幾個字刪除。
       const open=Math.max(t.lastIndexOf('(',a-1),t.lastIndexOf('（',a-1));
       if(open>=0 && /^\p{L}{1,4}[群羣裙峮郡㪊]$/u.test(t.slice(open+1,run.at[p])) && /^[^\p{L}()（）]{0,4}[)）]/u.test(t.slice(b)))a=Math.min(a,open+1);
@@ -1306,6 +1326,8 @@ function knownNumbers(t,numbers,whole,script) {
       if(/找文/.test(pushed) && /^\d{0,2}(?:追更|本|小[说說]|找文|[机機]器人|ai|秒|出|文件)+$/i.test(pushed))b=t.length;
       // 號碼後只剩被標點拆開的「看，后章」。
       if(/^看[后後](?:[续續]|文|[章张張])$/.test(pushed))b=t.length;
+      // 號碼後只剩「（群，）还有其他h篇」。
+      if(/^[群羣裙峮]?[还還]有(?:其他|更多)?h?[篇文]$/i.test(pushed))b=t.length;
       // 「来」+號碼+追更／催更／找文（来1１03７9６8\/２…追更、来,⑦0⒐4…群内.崔埂）：「来」也是廣告。
       const come=t.slice(0,a).match(/[来來][,.\s]?$/);
       // 句子結束後緊接「来」+號碼到段尾（…的行为。”来一依03*７⑼'6[８2一）也算。
@@ -1355,8 +1377,8 @@ function knownNumbers(t,numbers,whole,script) {
     // 號碼前是帶逗號的句子（一个大约有点跳脱的故事，尽量圆逻辑，卡文预定来…）時，只看號碼前面的字。
     const before=rest.slice(0,out[0][0]-tag).replace(/[^\p{L}]/gu,''), words=/[，,；;]/.test(t.slice(0,out[0][0]))?before:said;
     // 剩下的是全文完一類的結尾標記（（全文完）----------Ｑ裙…）時不算。
-    // 剩下的幾個字帶著「～」（久等啦～绮额㪊…證梩）是作者的話，不算。
-    if(!/[。！？!?…“”「」『』—]/.test(rest) && !/(?:全文|正文|全[书書])完|完[结結]|番外/.test(left) && (pitch.test(words||left) || left.length<=4 && !/[，,；;]/.test(rest) && !/\p{L}[～~]$/u.test(t.slice(0,out[0][0]+1))))return [[0,t.length,out[0][2]]];
+    // 剩下的幾個字帶著「～」（久等啦～绮额㪊…證梩）是作者的話，不算。剩下的帶著章號（邪神（6））時是章名，也不算。
+    if(!/[。！？!?…“”「」『』—]/.test(rest) && !/[(（【\[]\s*\d{1,4}\s*[)）】\]]/.test(rest) && !/(?:全文|正文|全[书書])完|完[结結]|番外/.test(left) && (pitch.test(words||left) || left.length<=4 && !/[，,；;]/.test(rest) && !/\p{L}[～~]$/u.test(t.slice(0,out[0][0]+1))))return [[0,t.length,out[0][2]]];
   }
   // 「ps:號碼,」之後的逗號也刪除，不留下「ps:,」。
   for(const f of out)if(/[:：]\s*$/.test(t.slice(0,f[0])) && /^[,，]/.test(t.slice(f[1])))f[1]++;
@@ -1874,6 +1896,21 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
       }
       n+=(copies+1)*size;
     }
+  }
+  // 群號拆成一行一兩個字（群／6八／四五／7／64／9／5）：連續四行以上、每行最多三個字的短行，合起來只有加群字眼和書中已知的號碼時整組刪除。
+  if(numbers.size)for(let n=0;n<rows.length;){
+    const short=r=>{const t=r.raw.trim(); return t && t.length<=3 && !stop.test(t) && !starts.has(r.start)};
+    let k=n;
+    while(k<rows.length && short(rows[k]))k++;
+    if(k-n>=4){
+      const s=rows.slice(n,k).map(r=>r.raw.trim()).join(''), a=rows[n].start, b=rows[k-1].end;
+      const over=result.filter(h=>h.start<b && h.end>a);
+      if(knownNumbers(s,numbers,false).some(([x,y])=>x===0 && plain.test(s.slice(y))) && over.every(h=>h.start>=a && h.end<=b)){
+        for(const h of over)result.splice(result.indexOf(h),1);
+        result.push({i:n,j:k-1,kind:'ad',selected:true,reason:'拆成多行的群號',start:a,end:b});
+      }
+    }
+    n=Math.max(k,n+1);
   }
   // 每章重複、跟劇情無關的整行。只看整行完全相同（數字不計）的短行，段落裡的字不動；書首前言裡提到的不算。
   {
