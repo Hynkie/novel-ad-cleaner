@@ -421,6 +421,9 @@ function scan(text,rules=[],seed=[]) {
     // 段尾用諧音寫的公眾號宣傳（…好！运！气！公盅昊t^1^1^1）；照常寫成「公众号」的可能是正文，不算。
     const wechat=t.slice(-19).match(/(?:[公攻工][盅钟鍾仲中][号號昊浩]|[攻工][众眾][号號昊浩]|公[众眾][昊浩])[^。！？!?…，,“”「」]{0,16}$/);
     if (wechat && !hits.some(h=>h.i<=i && h.j>=i)) { const s=rows[i].start+raw.lastIndexOf(wechat[0]); add(i,i,'ad','段尾的公眾號宣傳',s,s+wechat[0].length); }
+    // 用斜線或井號拆開的微博帳號水印（《微/博喜欢/吃/肉/肉》、《微#博#汐#汐#喜#欢#吃#肉#肉》），整個括號刪除。
+    if (t.includes('《')) for (const w of t.matchAll(/《([^《》]{2,120})》/g))
+      if (/微\s*[\/#＃／|｜]?\s*博/.test(w[1]) && (w[1].match(/[\/#＃／|｜]/g)||[]).length>=2) { const s=rows[i].start+raw.indexOf(t)+w.index; add(i,i,'ad','拆開寫的微博水印',s,s+w[0].length); }
     // 轉載者加的宣傳括號（【看更多搬运小说上电报加入免费小说频道 https://t.me/…】）：只刪括號，旁邊的書名保留。
     const plug=t.includes('【') && t.includes('://') && t.match(/【[^【】]{0,120}https?:\/\/[^【】]{0,120}】/);
     if (plug && (reposted(plug[0]) || /[电電][报報]|[频頻]道|群聊|t\.me\//.test(plug[0]))) { const s=rows[i].start+raw.indexOf(plug[0]); add(i,i,'ad','轉載者的宣傳括號',s,s+plug[0].length); }
@@ -1174,7 +1177,7 @@ function learn(rules) {
     }
   return found;
 }
-const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多(?:小[说說])?|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文|[本笨苯泍][文蚊芠汶玟纹炆紋雯][由铀邮油甴])?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:小[说說])?(?:中[转轉][一二三四五六七八九]?)?(?:[资資滋]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|[企乞岂豈绮綺起]?[鹅鵝峨额額蛾]|[qQɊɋԚԛǪǫǬǭ]{1,2})?(?:[群羣裙峮郡㪊]|qun)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|(?:[长長][腿蹆])?[老佬粩荖][阿啊aа][姨饴遗](?:[扣叩寇][号號]|丘丘)|管理[号號]|[公攻][众眾][号號昊浩](?:qq|q)?|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
+const lead=/(?:(?:qq)?(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?)?(?:[长長苌萇][腿蹆煺褪][老佬铑銠姥][阿啊a锕錒][姨銕咦夷胰](?:[追缒縋]更)?|后续|後續|追文|追更|看最新|看?更多好[文纹紋雯][请請]?|更多(?:小[说說])?|h文追新|追新|吃肉|接待|[每毎苺鋂][日鈤馹][更綆浭哽][新薪](?:[小晓暁䒕][说說説])?|[连連莲蓮链][载載溨傤栽][追膇缒縋][新薪][请請錆綪][联聯连連莲蓮蠊][系係细細鎴喺])?(?:本文|[本笨苯泍][文蚊芠汶玟纹炆紋雯][由铀邮油甴])?(?:[来來][源自])?(?:[来來加进進入]入?)?(?:[兰蘭澜瀾斓斕岚嵐蓝藍][生笙苼])?(?:小[说說])?(?:中[转轉][一二三四五六七八九]?)?(?:[资資滋]源)?(?:[扣叩寇][扣叩口]|[扣叩寇]|[抠摳]|[企乞岂豈绮綺起]?[鹅鵝峨额額蛾]|[qQɊɋԚԛǪǫǬǭ]{1,2})?(?:[群羣裙峮郡㪊]|q[uùúǔüǘǚǜ]n)[主紸]?[号號]?[内內]?(?:日更)?(?:扣扣|扣|叩|qq|q)?|(?:[长長][腿蹆])?[老佬粩荖][阿啊aа][姨饴遗](?:[扣叩寇][号號]|丘丘)|管理[号號]|[公攻][众眾][号號昊浩](?:qq|q)?|h?[文蚊雯纹紋汶]全[篇偏翩扁]|追更q|肉雯|肉文|吃肉|日更|每日更文?)$/i;
 // 全形英數字（Ｑ裙）比對時當作半形，長度不變。
 const half=s=>s.replace(/[\uff01-\uff5e]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
 const trail=/^(?:[咸鹹][鱼魚](?:看[书書](?:笔记|筆記)?)?|(?:qun|[群羣裙峮])[内內]?(?=求[文雯纹]|[催崔][更埂])|求[文雯纹]|[催崔][更埂]|日更|每日更[新文]?|更多.{0,2}?[资資]源|更多好[文纹紋雯]|吃肉|肉文|追文|追更|看[后後](?:[续續]|文|[章张張])|新章|天天[文更]|更多$|本文|[整證撜徰][理哩鲤鯉梩里](?:于.{1,8}?日)?|[制製]作)+/i;
@@ -1250,9 +1253,12 @@ function knownNumbers(t,numbers,whole,script) {
       // 號碼後到段尾只剩追更、找文機器人的宣傳（. 1,~追更本_小\說_，找文机器人秒出文件、，找文A./Ｉ|秒-出）時刪到段尾，多出的一兩個數字也是。
       const pushed=t.slice(b).normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'');
       if(/找文/.test(pushed) && /^\d{0,2}(?:追更|本|小[说說]|找文|[机機]器人|ai|秒|出|文件)+$/i.test(pushed))b=t.length;
+      // 號碼後只剩被標點拆開的「看，后章」。
+      if(/^看[后後](?:[续續]|文|[章张張])$/.test(pushed))b=t.length;
       // 「来」+號碼+追更／催更／找文（来1１03７9６8\/２…追更、来,⑦0⒐4…群内.崔埂）：「来」也是廣告。
       const come=t.slice(0,a).match(/[来來][,.\s]?$/);
-      if(come && (/^(?:追|[群羣裙峮]|[催崔])/.test(n?.[0]||'') || b===t.length && /找文/.test(pushed)))a-=come[0].length;
+      // 句子結束後緊接「来」+號碼到段尾（…的行为。”来一依03*７⑼'6[８2一）也算。
+      if(come && (/^(?:追|[群羣裙峮]|[催崔])/.test(n?.[0]||'') || b===t.length && (/找文/.test(pushed) || /(?:^|[。！？!?…”」』])$/.test(t.slice(0,a-come[0].length)))))a-=come[0].length;
       if(stamped(t.slice(b)))b=t.length;
       // 往前只吃包住號碼的符號：遇到右括號（正文的「。）」、顏文字的「＼)」）就停，吃到號碼自己的左括號後也停（不吃前面的「～」）。
       while(a>0 && edge.test(t[a-1]) && !/[)\]}）】〕〗》]/.test(t[a-1]) && !/[(\[{（【〔〖《]/.test(t[a]))a--;
@@ -1539,7 +1545,7 @@ function analyse(text,rows,base,rules,seed=[],titleRows=[]) {
   for(const [c] of [...counts].sort((x,y)=>y[1]-x[1] || y[0].length-x[0].length))if(!cores.some(k=>k.includes(c) || c.includes(k)))cores.push(c);
   // 左邊只吃開括號、右邊只吃關括號，旁邊正文的括號（[满足]）不動；空括號（《》）兩邊都算。
   const pair='[(\\[{（【〔〖《〈][^\\p{L}\\p{N}]{0,3}[)\\]}）】〕〗》〉]';
-  const wrapL=new RegExp('(?:'+pair+'|[\\p{S}#@＃/／\\\\|｜~～·•\\s:：＋+(\\[{（【〔〖《〈ღ]|微博|[wv][xb]|v|微信|威芯|公[众眾][号號]|[关關]注|更多(?:精彩)?(?:内容|小[说說]|文)?[请請]?|小[说說]由|[群羣裙峮])$','iu');
+  const wrapL=new RegExp('(?:'+pair+'|[\\p{S}#@＃/／\\\\|｜~～·•\\s:：＋+(\\[{（【〔〖《〈ღ]|微博|[wv][xb]|v|微信|威芯|公[众眾][号號]|[关關]注|更多(?:精彩)?(?:内容|小[说說]|文)?[请請]?|小[说說]由|[群羣裙峮]|qun)$','iu');
   const wrapR=new RegExp('^(?:'+pair+'|[\\p{S}#@＃/／\\\\|｜~～·•\\s)\\]}）】〕〗》〉ღ]|\\d{0,4}[独獨]家整理|[为為]您整理|整理|[独獨]家)','iu');
   const reposts=[], found=[], tails=new Set(), noticed=c=>new Set(c.match(notice2)||[]).size>=2;
   if(cores.length)rows.forEach(({raw},i)=>{
@@ -2253,10 +2259,13 @@ function render() {
 // 可疑殘留：標記以外的文字仍含加群、公眾號、聯絡帳號等字眼（公众号：、威芯、加v：、Q裙、资源组、更多…小说），
 // 或夾著圈號等變形數字的 8 至 12 位號碼。正文常見的「加微信」「點進群聊」「埋進裙擺」不算；作者的話也略過。
 const leftoverWords=/公[众眾][号號]\s*[:：「【《〈"“]|[关關]注.{0,4}公[众眾]|公\s+[众眾]\s*[号號]|[微威薇][信芯]公[众眾]|[微威薇][信芯][号號]?\s*[:：]\s*[a-z0-9]|威芯|薇信|加\s*v\s*[:：]?\s*[a-z0-9]|(?<![a-z])(?:vx|wx)(?![a-z])|[qｑ扣叩寇]{1,2}\s*[群羣裙峮]|加[个個]?[群羣][号號]?\s*[:：]|加[个個]?[裙峮]|[进進][个個]?[群羣](?![聊里裡])|[群羣裙峮][号號]\s*[:：]|[读讀]者[群羣]|粉[丝絲][群羣]|[资資滋]源[群羣裙峮组組]|找[书書][群羣]|本文由|整理[】\]]|[】\]]\s*整理|禁止?搬[运運]|搬[运運]二改|盗[卖賣]|更多.{0,4}(?:小[说說]|好[文书書]|精彩)|更多[资資]源\s*(?:尽在|盡在|[请請]|加|[群羣])|失[联聯][请請]?加|[关關]注.{0,3}微博\s*[@#:：]|po18|popo|海棠(?:书屋|書屋|文学|文學|线上|線上)|[废廢]文网|[长長]佩/i;
+// 刪除處旁邊的殘字：刪掉號碼後，同一句裡緊貼著、到句子邊界為止的幾個字（笨蚊铀ɊԚ…證哩）可能是沒刪乾淨的廣告。
+// 有罕見字母或圈號（Ɋ、Ԛ、Ǫ、Ꮾ、𝟠、⑦）時直接列出；只是一般文字時，同樣的字要在三處以上的刪除點旁邊出現才列出。
+const oddLetter=/[\u0180-\u02af\u0400-\u052f\u13a0-\u13ff\u2460-\u24ff\u2776-\u2793]|\ud835[\udc00-\udfff]/, sentenceEdge=/[。！？!?…，,、；;：:“”「」『』\s]/, hardEdge=/[。！？!?…“”「」『』]/;
 // 結果跟著這一輪的標記走，勾選或取消不影響（已標記的文字一律不算）。
 function leftovers() {
   if(hits.leftovers)return hits.leftovers;
-  const sorted=hits.slice().sort((x,y)=>x.start-y.start), out=[];
+  const sorted=hits.slice().sort((x,y)=>x.start-y.start), out=[], beside=new Map(), titles=new Set(findHeadings(text).map(x=>x.start));
   let k=0, i=0;
   for(const m of text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)){
     if(!m[0])break;
@@ -2278,8 +2287,31 @@ function leftovers() {
       });
       if(run){out.push({i,line,lineEnd,start:a+run.at[0],end:a+past(s,run.at.at(-1)),why:'仍有變形號碼 '+run.s});break}
     }
+    const cut=[];
+    for(let q=k;q<sorted.length && sorted[q].start<lineEnd;q++)if(sorted[q].selected && sorted[q].end>line)cut.push(sorted[q]);
+    const joined=x=>cut.some(h=>h.start<=x && h.end>=x);
+    const note=(a,b)=>{
+      const f=text.slice(a,b), letters=f.replace(/[^\p{L}]/gu,'');
+      if(!letters || out.some(x=>x.start<b && x.end>a))return;
+      if(oddLetter.test(f))out.push({i,line,lineEnd,start:a,end:b,why:'刪除處旁邊有罕見字母「'+f.trim()+'」'});
+      else if(letters.length<=4 && !titles.has(line)){if(!beside.has(letters))beside.set(letters,[]);beside.get(letters).push({i,line,lineEnd,start:a,end:b})}
+    };
+    for(const h of cut){
+      if(h.start>line){
+        let a=h.start;
+        while(a>line && h.start-a<8 && !sentenceEdge.test(text[a-1]) && !joined(a-1))a--;
+        if(a<h.start && (a===line || hardEdge.test(text[a-1]) || joined(a-1) || oddLetter.test(text.slice(a,h.start))))note(a,h.start);
+      }
+      if(h.end<lineEnd){
+        let b=h.end;
+        while(b<lineEnd && b-h.end<8 && !sentenceEdge.test(text[b]) && !joined(b))b++;
+        if(b>h.end && (b===lineEnd || hardEdge.test(text[b]) || joined(b) || oddLetter.test(text.slice(h.end,b))))note(h.end,b);
+      }
+    }
     i++;
   }
+  for(const [letters,list] of beside)if(list.length>=3)for(const x of list)out.push({...x,why:'多處刪除處旁邊都留著「'+letters+'」'});
+  out.sort((x,y)=>x.start-y.start);
   return hits.leftovers=out;
 }
 function leftoverCards(list) {
